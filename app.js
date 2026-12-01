@@ -276,10 +276,21 @@ async function demoApiHandler(method, action, payload) {
   }
   if (action === 'saveUser') {
     const { password, new_password, ...safePayload } = payload;
+    const cleanEmail = String(safePayload.username_email || '').trim().toLowerCase();
+    const dup = state.data.users.find(x => x.id_user !== payload.id_user && String(x.username_email).toLowerCase() === cleanEmail);
+    if (dup) return { success: false, message: 'Email sudah digunakan oleh pengguna lain.' };
+    safePayload.username_email = cleanEmail;
     const u = state.data.users.find(x => x.id_user === payload.id_user);
     if (u) Object.assign(u, safePayload);
-    else state.data.users.push({ ...safePayload, id_user: 'USR-' + String(state.data.users.length + 1).padStart(4, '0'), status_akun: safePayload.status_akun || 'Aktif' });
+    else state.data.users.push({ ...safePayload, id_user: 'USR-' + String(Date.now()).slice(-4), status_akun: safePayload.status_akun || 'Aktif' });
     return { success: true, message: 'Data pengguna tersimpan.' };
+  }
+  if (action === 'deleteUser') {
+    if (state.user && payload.id_user === state.user.id_user) {
+      return { success: false, message: 'Tidak dapat menghapus akun yang sedang aktif login.' };
+    }
+    state.data.users = state.data.users.filter(u => u.id_user !== payload.id_user);
+    return { success: true, message: 'Pengguna berhasil dihapus.' };
   }
   return { success: true };
 }
@@ -1937,22 +1948,33 @@ function renderSettingsView() {
         <div class="space-y-3">
           <div class="flex justify-end"><button onclick="openUserModal()" class="btn-primary text-xs"><i data-lucide="user-plus" class="w-4 h-4"></i> Tambah Pengguna</button></div>
           <div class="card-ui overflow-hidden">
-            <table class="w-full text-left text-xs">
-              <thead class="bg-slate-50 dark:bg-slate-800/70 text-slate-500 uppercase text-[10px]">
-                <tr><th class="p-3">Nama</th><th class="p-3">Email</th><th class="p-3">Role</th><th class="p-3">Status</th><th class="p-3 text-right">Aksi</th></tr>
-              </thead>
-              <tbody class="divide-y divide-slate-200 dark:divide-slate-700">
-                ${state.data.users.map(u => `
-                  <tr>
-                    <td class="p-3 font-semibold">${escapeHtml(u.nama_lengkap)}</td>
-                    <td class="p-3">${escapeHtml(u.username_email)}</td>
-                    <td class="p-3"><span class="badge badge-blue">${escapeHtml(u.role)}</span></td>
-                    <td class="p-3">${statusBadge(u.status_akun)}</td>
-                    <td class="p-3 text-right"><button onclick="openUserModal('${u.id_user}')" class="btn-outline text-[11px] py-1">Edit</button></td>
-                  </tr>
-                `).join('')}
-              </tbody>
-            </table>
+            <div class="overflow-x-auto">
+              <table class="w-full text-left text-xs">
+                <thead class="bg-slate-50 dark:bg-slate-800/70 text-slate-500 uppercase text-[10px]">
+                  <tr><th class="p-3">Nama</th><th class="p-3">Email</th><th class="p-3">Role</th><th class="p-3">Status</th><th class="p-3 text-right">Aksi</th></tr>
+                </thead>
+                <tbody class="divide-y divide-slate-200 dark:divide-slate-700">
+                  ${state.data.users.map(u => {
+                    const isSelf = state.user && u.id_user === state.user.id_user;
+                    return `
+                      <tr>
+                        <td class="p-3 font-semibold">
+                          ${escapeHtml(u.nama_lengkap)}
+                          ${isSelf ? `<span class="ml-1 badge badge-green text-[10px]">Anda</span>` : ''}
+                        </td>
+                        <td class="p-3">${escapeHtml(u.username_email)}</td>
+                        <td class="p-3"><span class="badge badge-blue">${escapeHtml(u.role)}</span></td>
+                        <td class="p-3">${statusBadge(u.status_akun)}</td>
+                        <td class="p-3 text-right space-x-1 whitespace-nowrap">
+                          <button onclick="openUserModal('${u.id_user}')" class="btn-outline text-[11px] py-1 px-2.5">Edit</button>
+                          ${!isSelf ? `<button onclick="removeUser('${u.id_user}')" class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border border-red-200 dark:border-red-900/60 text-red-600 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-950/40 text-[11px] font-semibold">Hapus</button>` : ''}
+                        </td>
+                      </tr>
+                    `;
+                  }).join('')}
+                </tbody>
+              </table>
+            </div>
           </div>
         </div>
       `}
@@ -2024,7 +2046,7 @@ function openUserModal(idUser = '') {
       <div><label class="block text-xs font-semibold mb-1">Nama Lengkap *</label><input id="usr-nama" value="${escapeHtml(u.nama_lengkap)}" required class="input-ui text-xs" /></div>
       <div>
         <label class="block text-xs font-semibold mb-1">Email *</label>
-        <input id="usr-email" type="email" value="${escapeHtml(u.username_email)}" required ${isEdit ? 'readonly' : ''} class="input-ui text-xs ${isEdit ? 'bg-slate-100 dark:bg-slate-900/60 cursor-not-allowed' : ''}" />
+        <input id="usr-email" type="email" value="${escapeHtml(u.username_email)}" required class="input-ui text-xs" placeholder="nama@domain.com" />
       </div>
       <div class="grid grid-cols-2 gap-2">
         <div><label class="block text-xs font-semibold mb-1">WhatsApp</label><input id="usr-wa" value="${escapeHtml(u.no_wa)}" class="input-ui text-xs" /></div>
@@ -2074,12 +2096,41 @@ async function submitUser(e, idUser) {
   try {
     const res = await apiPost('saveUser', payload);
     if (res.success) {
+      if (idUser && state.user && idUser === state.user.id_user) {
+        state.user = {
+          ...state.user,
+          nama_lengkap: payload.nama_lengkap,
+          username_email: payload.username_email.toLowerCase(),
+          no_wa: payload.no_wa,
+          role: payload.role
+        };
+        localStorage.setItem(STORAGE_KEYS.USER, JSON.stringify(state.user));
+        state.shellMounted = '';
+      }
       showToast(passVal && idUser ? 'Data pengguna & kata sandi diperbarui.' : res.message);
       closeModal();
       await loadBootstrap(true);
-      renderActiveOnly();
+      render();
     } else {
       showToast(res.message || 'Gagal menyimpan pengguna.', 'error');
+    }
+  } finally {
+    setLoading(false);
+  }
+}
+
+async function removeUser(idUser) {
+  const nama = getUserName(idUser);
+  if (!confirm(`Hapus permanen pengguna "${nama}"? Akun ini tidak akan bisa login lagi.`)) return;
+  setLoading(true, 'Menghapus pengguna...');
+  try {
+    const res = await apiPost('deleteUser', { id_user: idUser });
+    if (res.success) {
+      showToast(res.message || 'Pengguna berhasil dihapus.');
+      await loadBootstrap(true);
+      renderActiveOnly();
+    } else {
+      showToast(res.message || 'Gagal menghapus pengguna.', 'error');
     }
   } finally {
     setLoading(false);
