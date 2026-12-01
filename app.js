@@ -275,9 +275,10 @@ async function demoApiHandler(method, action, payload) {
     return { success: true, message: 'Program pelatihan tersimpan.' };
   }
   if (action === 'saveUser') {
+    const { password, new_password, ...safePayload } = payload;
     const u = state.data.users.find(x => x.id_user === payload.id_user);
-    if (u) Object.assign(u, payload);
-    else state.data.users.push({ ...payload, id_user: 'USR-' + String(state.data.users.length + 1).padStart(4, '0'), status_akun: 'Aktif' });
+    if (u) Object.assign(u, safePayload);
+    else state.data.users.push({ ...safePayload, id_user: 'USR-' + String(state.data.users.length + 1).padStart(4, '0'), status_akun: safePayload.status_akun || 'Aktif' });
     return { success: true, message: 'Data pengguna tersimpan.' };
   }
   return { success: true };
@@ -793,11 +794,10 @@ function renderAppShell(contentHtml) {
 // =========================================================================
 function renderLoginView() {
   const roleCards = [
-    { role: 'Admin', title: 'Admin / Pimpinan', desc: 'Kelola data, bayar, modul & sertifikat', icon: 'shield-check', email: 'admin@lkp-gama.com', pass: 'admin2026' },
-    { role: 'Instruktur', title: 'Instruktur Vokasi', desc: 'Presensi, materi LMS, tugas & nilai', icon: 'presentation', email: 'instruktur@lkp-gama.com', pass: 'instruktur2026' },
-    { role: 'Siswa', title: 'Peserta Didik', desc: 'Jadwal kursus, materi & sertifikat QR', icon: 'graduation-cap', email: 'siswa@lkp-gama.com', pass: 'siswa2026' }
+    { role: 'Admin', title: 'Admin / Pimpinan', desc: 'Kelola data, bayar, modul & sertifikat', icon: 'shield-check' },
+    { role: 'Instruktur', title: 'Instruktur Vokasi', desc: 'Presensi, materi LMS, tugas & nilai', icon: 'presentation' },
+    { role: 'Siswa', title: 'Peserta Didik', desc: 'Jadwal kursus, materi & sertifikat QR', icon: 'graduation-cap' }
   ];
-  const activeCard = roleCards.find(c => c.role === state.loginRoleTab) || roleCards[0];
 
   return `
     <div class="min-h-screen flex flex-col">
@@ -839,7 +839,7 @@ function renderLoginView() {
 
             <div class="grid grid-cols-3 gap-2.5 mt-5">
               ${roleCards.map(c => `
-                <button type="button" onclick="selectLoginRole('${c.role}','${c.email}','${c.pass}')"
+                <button type="button" onclick="selectLoginRole('${c.role}')"
                   class="text-left p-3 rounded-xl border transition-all ${state.loginRoleTab === c.role ? 'border-brand-700 bg-brand-50/70 dark:bg-blue-950/40 ring-1 ring-brand-700' : 'border-slate-200 dark:border-slate-700 hover:border-brand-600'}">
                   <i data-lucide="${c.icon}" class="w-4 h-4 ${state.loginRoleTab === c.role ? 'text-brand-700 dark:text-blue-400' : 'text-slate-400'}"></i>
                   <div class="font-bold text-xs mt-1.5">${c.title}</div>
@@ -851,12 +851,12 @@ function renderLoginView() {
             <form onsubmit="handleLoginSubmit(event)" class="mt-5 space-y-4">
               <div>
                 <label class="block text-xs font-semibold mb-1.5">Email Lembaga / Username</label>
-                <input id="login-email" type="email" required value="${activeCard.email}" class="input-ui" placeholder="nama@lkp-gama.com" />
+                <input id="login-email" type="email" required autocomplete="username" class="input-ui" placeholder="Masukkan email terdaftar" />
               </div>
               <div>
                 <label class="block text-xs font-semibold mb-1.5">Kata Sandi</label>
                 <div class="relative">
-                  <input id="login-password" type="password" required value="${activeCard.pass}" class="input-ui pr-10" placeholder="••••••••" />
+                  <input id="login-password" type="password" required autocomplete="current-password" class="input-ui pr-10" placeholder="Masukkan kata sandi" />
                   <button type="button" onclick="togglePasswordVisibility('login-password')" class="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600">
                     <i data-lucide="eye" class="w-4 h-4"></i>
                   </button>
@@ -883,13 +883,15 @@ function renderLoginView() {
   `;
 }
 
-function selectLoginRole(role, email, pass) {
+function selectLoginRole(role) {
   state.loginRoleTab = role;
+  const prevEmail = document.getElementById('login-email')?.value || '';
   render();
   const em = document.getElementById('login-email');
-  const pw = document.getElementById('login-password');
-  if (em) em.value = email;
-  if (pw) pw.value = pass;
+  if (em) {
+    em.value = prevEmail;
+    em.focus();
+  }
 }
 
 function togglePasswordVisibility(id) {
@@ -2014,15 +2016,35 @@ async function submitProgram(e, idKelas) {
 }
 
 function openUserModal(idUser = '') {
+  const isEdit = Boolean(idUser);
   const u = state.data.users.find(x => x.id_user === idUser) || { nama_lengkap: '', username_email: '', no_wa: '', role: 'Siswa', status_akun: 'Aktif' };
   openModal(`
     <form onsubmit="submitUser(event,'${idUser}')" class="p-6 space-y-3">
-      <div class="flex justify-between items-center"><h3 class="font-display font-bold text-base">${idUser ? 'Edit' : 'Tambah'} Pengguna</h3><button type="button" onclick="closeModal()" class="text-lg">&times;</button></div>
+      <div class="flex justify-between items-center"><h3 class="font-display font-bold text-base">${isEdit ? 'Edit Pengguna &amp; Password' : 'Tambah Pengguna Baru'}</h3><button type="button" onclick="closeModal()" class="text-lg">&times;</button></div>
       <div><label class="block text-xs font-semibold mb-1">Nama Lengkap *</label><input id="usr-nama" value="${escapeHtml(u.nama_lengkap)}" required class="input-ui text-xs" /></div>
-      <div><label class="block text-xs font-semibold mb-1">Email *</label><input id="usr-email" type="email" value="${escapeHtml(u.username_email)}" required class="input-ui text-xs" /></div>
+      <div>
+        <label class="block text-xs font-semibold mb-1">Email *</label>
+        <input id="usr-email" type="email" value="${escapeHtml(u.username_email)}" required ${isEdit ? 'readonly' : ''} class="input-ui text-xs ${isEdit ? 'bg-slate-100 dark:bg-slate-900/60 cursor-not-allowed' : ''}" />
+      </div>
       <div class="grid grid-cols-2 gap-2">
         <div><label class="block text-xs font-semibold mb-1">WhatsApp</label><input id="usr-wa" value="${escapeHtml(u.no_wa)}" class="input-ui text-xs" /></div>
         <div><label class="block text-xs font-semibold mb-1">Role</label><select id="usr-role" class="input-ui text-xs">${['Admin', 'Instruktur', 'Siswa'].map(r => `<option ${u.role === r ? 'selected' : ''}>${r}</option>`).join('')}</select></div>
+      </div>
+      <div>
+        <label class="block text-xs font-semibold mb-1">Status Akun</label>
+        <select id="usr-status" class="input-ui text-xs">
+          ${['Aktif', 'Nonaktif'].map(st => `<option value="${st}" ${(u.status_akun || 'Aktif') === st ? 'selected' : ''}>${st}</option>`).join('')}
+        </select>
+      </div>
+      <div>
+        <label class="block text-xs font-semibold mb-1">${isEdit ? 'Kata Sandi Baru (Opsional)' : 'Kata Sandi *'}</label>
+        <div class="relative">
+          <input id="usr-pass" type="password" ${isEdit ? '' : 'required'} minlength="6" autocomplete="new-password" class="input-ui text-xs pr-9" placeholder="${isEdit ? 'Kosongkan jika tidak ingin mengganti password' : 'Minimal 6 karakter'}" />
+          <button type="button" onclick="togglePasswordVisibility('usr-pass')" class="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600" title="Tampilkan/Sembunyikan">
+            <i data-lucide="eye" class="w-4 h-4"></i>
+          </button>
+        </div>
+        <p class="text-[10px] text-slate-500 mt-1">${isEdit ? 'Isi minimal 6 karakter untuk mereset kata sandi pengguna ini.' : 'Kata sandi otomatis dienkripsi (SHA-256) saat disimpan.'}</p>
       </div>
       <div class="flex justify-end gap-2 pt-2"><button type="button" onclick="closeModal()" class="btn-outline text-xs">Batal</button><button type="submit" class="btn-primary text-xs">Simpan</button></div>
     </form>
@@ -2031,15 +2053,37 @@ function openUserModal(idUser = '') {
 
 async function submitUser(e, idUser) {
   e.preventDefault();
-  const res = await apiPost('saveUser', {
+  const passVal = (document.getElementById('usr-pass')?.value || '').trim();
+  if (passVal && passVal.length < 6) {
+    return showToast('Kata sandi minimal 6 karakter.', 'warning');
+  }
+  const payload = {
     id_user: idUser,
     nama_lengkap: document.getElementById('usr-nama').value.trim(),
     username_email: document.getElementById('usr-email').value.trim(),
     no_wa: document.getElementById('usr-wa').value.trim(),
     role: document.getElementById('usr-role').value,
-    status_akun: 'Aktif'
-  });
-  if (res.success) { showToast(res.message); closeModal(); await loadBootstrap(true); renderActiveOnly(); }
+    status_akun: document.getElementById('usr-status')?.value || 'Aktif'
+  };
+  if (idUser) {
+    if (passVal) payload.new_password = passVal;
+  } else {
+    payload.password = passVal;
+  }
+  setLoading(true, 'Menyimpan data pengguna...');
+  try {
+    const res = await apiPost('saveUser', payload);
+    if (res.success) {
+      showToast(passVal && idUser ? 'Data pengguna & kata sandi diperbarui.' : res.message);
+      closeModal();
+      await loadBootstrap(true);
+      renderActiveOnly();
+    } else {
+      showToast(res.message || 'Gagal menyimpan pengguna.', 'error');
+    }
+  } finally {
+    setLoading(false);
+  }
 }
 
 // =========================================================================
