@@ -1207,7 +1207,17 @@ function renderDashboardView() {
       </div>
 
       <div class="grid grid-cols-2 lg:grid-cols-4 gap-4">
-       <div class="card-ui p-5">
+        <div class="card-ui p-5">
+          <div class="flex justify-between items-start"><span class="text-[11px] font-bold text-slate-500">SISWA AKTIF</span><span class="p-2 rounded-lg bg-brand-50 dark:bg-blue-950/60 text-brand-700 dark:text-blue-400"><i data-lucide="users" class="w-4 h-4"></i></span></div>
+          <div class="font-display font-extrabold text-2xl lg:text-3xl mt-2">${totalStudents}</div>
+          <div class="mt-2"><span class="badge badge-green">Terdaftar</span></div>
+        </div>
+        <div class="card-ui p-5">
+          <div class="flex justify-between items-start"><span class="text-[11px] font-bold text-slate-500">PROGRAM AKTIF</span><span class="p-2 rounded-lg bg-emerald-50 dark:bg-emerald-950/60 text-emerald-600"><i data-lucide="book-marked" class="w-4 h-4"></i></span></div>
+          <div class="font-display font-extrabold text-2xl lg:text-3xl mt-2">${d.programs.length}</div>
+          <div class="mt-2"><span class="badge badge-blue">Kejuruan Vokasi</span></div>
+        </div>
+        <div class="card-ui p-5">
           <div class="flex justify-between items-start"><span class="text-[11px] font-bold text-slate-500">MENUNGGU VERIFIKASI</span><span class="p-2 rounded-lg bg-amber-50 dark:bg-amber-950/60 text-amber-600"><i data-lucide="clock" class="w-4 h-4"></i></span></div>
           <div class="font-display font-extrabold text-2xl lg:text-3xl mt-2">${pendingRegs.length}</div>
           <div class="mt-2"><button onclick="navigate('registrations')" class="text-[11px] font-semibold text-amber-600 hover:underline">Tinjau sekarang &rarr;</button></div>
@@ -2055,9 +2065,4 @@ document.addEventListener('DOMContentLoaded', () => {
   } else {
     navigate(params.get('view') === 'catalog' ? 'catalog' : 'login');
   }
-});11px] font-bold text-slate-500">PROGRAM AKTIF</span><span class="p-2 rounded-lg bg-emerald-50 dark:bg-emerald-950/60 text-emerald-600"><i data-lucide="book-marked" class="w-4 h-4"></i></span></div>
-          <div class="font-display font-extrabold text-2xl lg:text-3xl mt-2">${d.programs.length}</div>
-          <div class="mt-2"><span class="badge badge-blue">Kejuruan Vokasi</span></div>
-        </div>
-        <div class="card-ui p-5">
-          <div class="flex justify-between items-start"><span class="text-[11px] font-bold text-slate-500">
+});
