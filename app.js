@@ -1207,13 +1207,855 @@ function renderDashboardView() {
       </div>
 
       <div class="grid grid-cols-2 lg:grid-cols-4 gap-4">
-        <div class="card-ui p-5">
-          <div class="flex justify-between items-start"><span class="text-[11px] font-bold text-slate-500">SISWA AKTIF</span><span class="p-2 rounded-lg bg-brand-50 dark:bg-blue-950/60 text-brand-700 dark:text-blue-400"><i data-lucide="users" class="w-4 h-4"></i></span></div>
-          <div class="font-display font-extrabold text-2xl lg:text-3xl mt-2">${totalStudents}</div>
-          <div class="mt-2"><span class="badge badge-green">Terdaftar</span></div>
+       <div class="card-ui p-5">
+          <div class="flex justify-between items-start"><span class="text-[11px] font-bold text-slate-500">MENUNGGU VERIFIKASI</span><span class="p-2 rounded-lg bg-amber-50 dark:bg-amber-950/60 text-amber-600"><i data-lucide="clock" class="w-4 h-4"></i></span></div>
+          <div class="font-display font-extrabold text-2xl lg:text-3xl mt-2">${pendingRegs.length}</div>
+          <div class="mt-2"><button onclick="navigate('registrations')" class="text-[11px] font-semibold text-amber-600 hover:underline">Tinjau sekarang &rarr;</button></div>
         </div>
         <div class="card-ui p-5">
-          <div class="flex justify-between items-start"><span class="text-[11px] font-bold text-slate-500">PROGRAM AKTIF</span><span class="p-2 rounded-lg bg-emerald-50 dark:bg-emerald-950/60 text-emerald-600"><i data-lucide="book-marked" class="w-4 h-4"></i></span></div>
+          <div class="flex justify-between items-start"><span class="text-[11px] font-bold text-slate-500">PEMASUKAN LUNAS</span><span class="p-2 rounded-lg bg-blue-50 dark:bg-blue-950/60 text-brand-700 dark:text-blue-400"><i data-lucide="wallet" class="w-4 h-4"></i></span></div>
+          <div class="font-display font-extrabold text-xl lg:text-2xl mt-2 text-emerald-600">${formatRp(paidRegs.reduce((s, r) => s + Number(r.nominal || 0), 0))}</div>
+          <div class="mt-2"><span class="badge badge-green">${d.certificates.length} Sertifikat Terbit</span></div>
+        </div>
+      </div>
+
+      <div class="grid lg:grid-cols-12 gap-5">
+        <div class="lg:col-span-8 card-ui p-5">
+          <h3 class="font-display font-bold text-sm mb-3">Distribusi Pendaftar per Program</h3>
+          <div class="h-64"><canvas id="chart-programs"></canvas></div>
+        </div>
+        <div class="lg:col-span-4 card-ui p-5">
+          <h3 class="font-display font-bold text-sm mb-3">Status Pembayaran</h3>
+          <div class="h-64"><canvas id="chart-status"></canvas></div>
+        </div>
+      </div>
+
+      <div class="card-ui overflow-hidden">
+        <div class="p-4 border-b border-slate-200 dark:border-slate-700 flex items-center justify-between">
+          <h3 class="font-display font-bold text-sm">Pendaftaran Terbaru</h3>
+          <button onclick="navigate('registrations')" class="text-xs font-semibold text-brand-700 dark:text-blue-400 hover:underline">Kelola Semua &rarr;</button>
+        </div>
+        <div class="overflow-x-auto">
+          <table class="w-full text-left text-xs">
+            <thead class="bg-slate-50 dark:bg-slate-800/70 text-slate-500 uppercase text-[10px]">
+              <tr><th class="p-3">ID Daftar</th><th class="p-3">Siswa</th><th class="p-3">Program</th><th class="p-3">Nominal</th><th class="p-3">Status</th></tr>
+            </thead>
+            <tbody class="divide-y divide-slate-200 dark:divide-slate-700">
+              ${recentRegs.slice(0, 8).map(r => `
+                <tr class="hover:bg-slate-50 dark:hover:bg-slate-800/40">
+                  <td class="p-3 font-mono font-semibold">${escapeHtml(r.id_daftar)}</td>
+                  <td class="p-3 font-semibold">${escapeHtml(getUserName(r.id_siswa))}</td>
+                  <td class="p-3">${escapeHtml(getProgramObj(r.id_kelas).nama_program || r.id_kelas)}</td>
+                  <td class="p-3 font-semibold">${formatRp(r.nominal)}</td>
+                  <td class="p-3">${statusBadge(r.status_verifikasi)}</td>
+                </tr>
+              `).join('') || `<tr><td colspan="5" class="p-6 text-center text-slate-400">Belum ada data pendaftaran.</td></tr>`}
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  `;
+}
+
+function statusBadge(status) {
+  if (status === 'Lunas' || status === 'Hadir' || status === 'Aktif') return `<span class="badge badge-green">${escapeHtml(status)}</span>`;
+  if (status === 'Menunggu' || status === 'Izin' || status === 'Sakit') return `<span class="badge bg-amber-100 text-amber-800 dark:bg-amber-900/50 dark:text-amber-300">${escapeHtml(status)}</span>`;
+  return `<span class="badge bg-red-100 text-red-700 dark:bg-red-900/50 dark:text-red-300">${escapeHtml(status)}</span>`;
+}
+
+function initDashboardCharts() {
+  if (typeof Chart === 'undefined' || !state.data) return;
+  const textColor = state.darkMode ? '#cbd5e1' : '#475569';
+  const gridColor = state.darkMode ? '#334155' : '#e2e8f0';
+
+  const ctxBar = document.getElementById('chart-programs');
+  if (ctxBar) {
+    const labels = state.data.programs.map(p => p.nama_program.split(' ').slice(0, 2).join(' '));
+    const counts = state.data.programs.map(p => state.data.registrations.filter(r => r.id_kelas === p.id_kelas).length);
+    state.charts.push(new Chart(ctxBar, {
+      type: 'bar',
+      data: { labels, datasets: [{ label: 'Peserta', data: counts, backgroundColor: '#1E40AF', borderRadius: 6 }] },
+      options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false } }, scales: { x: { ticks: { color: textColor }, grid: { display: false } }, y: { beginAtZero: true, ticks: { stepSize: 1, color: textColor }, grid: { color: gridColor } } } }
+    }));
+  }
+
+  const ctxPie = document.getElementById('chart-status');
+  if (ctxPie) {
+    const lunas = state.data.registrations.filter(r => r.status_verifikasi === 'Lunas').length;
+    const menunggu = state.data.registrations.filter(r => r.status_verifikasi === 'Menunggu').length;
+    const ditolak = state.data.registrations.filter(r => r.status_verifikasi === 'Ditolak').length;
+    state.charts.push(new Chart(ctxPie, {
+      type: 'doughnut',
+      data: { labels: ['Lunas', 'Menunggu', 'Ditolak'], datasets: [{ data: [lunas, menunggu, ditolak], backgroundColor: ['#059669', '#F59E0B', '#DC2626'], borderWidth: 0 }] },
+      options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { position: 'bottom', labels: { color: textColor } } } }
+    }));
+  }
+}
+
+function getRegistrationReportRows() {
+  return (state.data?.registrations || []).map(r => ({
+    ID_Daftar: r.id_daftar,
+    Tanggal: formatDateId(r.tanggal_daftar),
+    Nama_Siswa: getUserName(r.id_siswa),
+    Program: getProgramObj(r.id_kelas).nama_program || r.id_kelas,
+    Nominal: formatRp(r.nominal),
+    Status: r.status_verifikasi,
+    Catatan: r.catatan_admin || '-'
+  }));
+}
+
+function exportRegistrationsExcel() {
+  exportToExcel(getRegistrationReportRows(), 'Laporan_Pendaftaran_LKP_Gama.xlsx');
+}
+
+function printRegistrationsPdf() {
+  printOfficialReport('Laporan Pendaftaran & Pembayaran Peserta Didik', [
+    { key: 'ID_Daftar', label: 'No. Daftar' },
+    { key: 'Tanggal', label: 'Tanggal' },
+    { key: 'Nama_Siswa', label: 'Nama Siswa' },
+    { key: 'Program', label: 'Program Kursus' },
+    { key: 'Nominal', label: 'Biaya' },
+    { key: 'Status', label: 'Status' }
+  ], getRegistrationReportRows());
+}
+
+// =========================================================================
+// 5. PENDAFTARAN & VERIFIKASI PEMBAYARAN
+// =========================================================================
+function renderRegistrationsView() {
+  const isAdmin = state.user.role === 'Admin';
+  const q = state.searchQuery.toLowerCase();
+  let rows = state.data.registrations.filter(r => isAdmin || r.id_siswa === state.user.id_user);
+  if (state.filterStatus !== 'Semua') rows = rows.filter(r => r.status_verifikasi === state.filterStatus);
+  if (q) rows = rows.filter(r => (r.id_daftar + ' ' + getUserName(r.id_siswa) + ' ' + getProgramObj(r.id_kelas).nama_program).toLowerCase().includes(q));
+
+  return `
+    <div class="space-y-5">
+      <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div>
+          <h1 class="font-display font-extrabold text-xl">Pendaftaran &amp; Verifikasi Biaya</h1>
+          <p class="text-xs text-slate-500">Kelola status pembayaran peserta didik dan konfirmasi WhatsApp.</p>
+        </div>
+        <div class="flex flex-wrap gap-2">
+          ${['Semua', 'Menunggu', 'Lunas', 'Ditolak'].map(st => `
+            <button onclick="state.filterStatus='${st}';renderActiveOnly()" class="px-3 py-1.5 rounded-lg text-xs font-semibold border ${state.filterStatus === st ? 'bg-brand-700 text-white border-brand-700' : 'border-slate-200 dark:border-slate-700'}">${st}</button>
+          `).join('')}
+        </div>
+      </div>
+
+      <div class="card-ui overflow-hidden">
+        <div class="overflow-x-auto">
+          <table class="w-full text-left text-xs">
+            <thead class="bg-slate-50 dark:bg-slate-800/70 text-slate-500 uppercase text-[10px]">
+              <tr><th class="p-3">ID &amp; Tanggal</th><th class="p-3">Peserta</th><th class="p-3">Program</th><th class="p-3">Biaya</th><th class="p-3">Status</th><th class="p-3 text-right">Aksi</th></tr>
+            </thead>
+            <tbody class="divide-y divide-slate-200 dark:divide-slate-700">
+              ${rows.map(r => {
+                const u = getUserObj(r.id_siswa);
+                const p = getProgramObj(r.id_kelas);
+                return `
+                  <tr>
+                    <td class="p-3"><div class="font-mono font-bold">${escapeHtml(r.id_daftar)}</div><div class="text-[10px] text-slate-500">${formatDateId(r.tanggal_daftar)}</div></td>
+                    <td class="p-3"><div class="font-semibold">${escapeHtml(u.nama_lengkap || r.id_siswa)}</div><div class="text-[10px] text-slate-500">${escapeHtml(u.no_wa || '-')}</div></td>
+                    <td class="p-3">${escapeHtml(p.nama_program || r.id_kelas)}</td>
+                    <td class="p-3 font-bold">${formatRp(r.nominal)}</td>
+                    <td class="p-3"><div>${statusBadge(r.status_verifikasi)}</div><div class="text-[10px] text-slate-500 mt-0.5">${escapeHtml(r.catatan_admin || '')}</div></td>
+                    <td class="p-3 text-right space-x-1 whitespace-nowrap">
+                      ${r.bukti_bayar_url ? `<button onclick="openProofModal('${escapeHtml(r.bukti_bayar_url)}')" class="btn-outline text-[11px] py-1 px-2">Bukti</button>` : ''}
+                      ${isAdmin ? `<button onclick="openVerifyRegModal('${r.id_daftar}')" class="btn-primary text-[11px] py-1 px-2.5">Verifikasi</button>` : ''}
+                      <button onclick="openWhatsApp('${escapeHtml(u.no_wa)}','Halo ${escapeHtml(u.nama_lengkap)}, status pendaftaran ${r.id_daftar} (${escapeHtml(p.nama_program)}) saat ini: ${r.status_verifikasi}.')" class="btn-emerald text-[11px] py-1 px-2">WA</button>
+                    </td>
+                  </tr>
+                `;
+              }).join('') || `<tr><td colspan="6" class="p-8 text-center text-slate-400">Tidak ada data pendaftaran sesuai filter.</td></tr>`}
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  `;
+}
+
+function openProofModal(url) {
+  openModal(`
+    <div class="p-5 space-y-4">
+      <div class="flex items-center justify-between"><h3 class="font-bold text-sm">Bukti Transfer</h3><button onclick="closeModal()" class="text-slate-400 text-lg">&times;</button></div>
+      <img src="${url}" alt="Bukti Bayar" class="w-full max-h-[70vh] object-contain rounded-lg border border-slate-200 dark:border-slate-700" />
+    </div>
+  `, 'max-w-lg');
+}
+
+function openVerifyRegModal(idDaftar) {
+  const r = state.data.registrations.find(x => x.id_daftar === idDaftar);
+  if (!r) return;
+  openModal(`
+    <form onsubmit="submitVerifyReg(event,'${r.id_daftar}')" class="p-6 space-y-4">
+      <div class="flex items-center justify-between"><h3 class="font-display font-bold text-base">Verifikasi ${escapeHtml(r.id_daftar)}</h3><button type="button" onclick="closeModal()" class="text-slate-400 text-lg">&times;</button></div>
+      <div class="text-xs bg-slate-50 dark:bg-slate-900 p-3 rounded-lg">
+        <div><strong>Siswa:</strong> ${escapeHtml(getUserName(r.id_siswa))}</div>
+        <div><strong>Program:</strong> ${escapeHtml(getProgramObj(r.id_kelas).nama_program)} (${formatRp(r.nominal)})</div>
+      </div>
+      <div>
+        <label class="block text-xs font-semibold mb-1">Status Verifikasi</label>
+        <select id="ver-status" class="input-ui">
+          ${['Lunas', 'Menunggu', 'Ditolak'].map(s => `<option value="${s}" ${r.status_verifikasi === s ? 'selected' : ''}>${s}</option>`).join('')}
+        </select>
+      </div>
+      <div>
+        <label class="block text-xs font-semibold mb-1">Catatan Admin</label>
+        <input id="ver-note" type="text" value="${escapeHtml(r.catatan_admin || '')}" class="input-ui" placeholder="Contoh: Transfer BRI terverifikasi" />
+      </div>
+      <div class="flex justify-end gap-2 pt-2">
+        <button type="button" onclick="closeModal()" class="btn-outline text-xs">Batal</button>
+        <button type="submit" class="btn-primary text-xs">Simpan Verifikasi</button>
+      </div>
+    </form>
+  `, 'max-w-md');
+}
+
+async function submitVerifyReg(e, idDaftar) {
+  e.preventDefault();
+  setLoading(true, 'Menyimpan verifikasi...');
+  try {
+    const res = await apiPost('verifyRegistration', {
+      id_daftar: idDaftar,
+      status_verifikasi: document.getElementById('ver-status').value,
+      catatan_admin: document.getElementById('ver-note').value.trim()
+    });
+    if (res.success) {
+      showToast(res.message);
+      closeModal();
+      await loadBootstrap(true);
+      renderActiveOnly();
+    } else showToast(res.message || 'Gagal memperbarui.', 'error');
+  } finally { setLoading(false); }
+}
+
+// =========================================================================
+// 6. PRESENSI DIGITAL & QR DINAMIS
+// =========================================================================
+function getEnrolledStudents(idKelas) {
+  const paidIds = new Set(state.data.registrations.filter(r => r.id_kelas === idKelas && r.status_verifikasi === 'Lunas').map(r => r.id_siswa));
+  return state.data.users.filter(u => paidIds.has(u.id_user));
+}
+
+function loadAttendanceDraft() {
+  const existing = state.data.attendance.filter(a => a.id_kelas === state.attClassId && Number(a.pertemuan_ke) === Number(state.attSessionNo));
+  const map = {};
+  getEnrolledStudents(state.attClassId).forEach(s => {
+    const rec = existing.find(a => a.id_siswa === s.id_user);
+    map[s.id_user] = { status_hadir: rec?.status_hadir || 'Hadir', catatan_instruktur: rec?.catatan_instruktur || '' };
+  });
+  state.attDraft = map;
+  state.attUnsaved = false;
+}
+
+function renderAttendanceView() {
+  const role = state.user.role;
+  const canEdit = role === 'Admin' || role === 'Instruktur';
+  const programs = state.data.programs || [];
+  if (!state.attClassId && programs.length) state.attClassId = programs[0].id_kelas;
+
+  if (!canEdit) {
+    const myAtt = state.data.attendance.filter(a => a.id_siswa === state.user.id_user);
+    return `
+      <div class="space-y-4">
+        <h1 class="font-display font-extrabold text-xl">Riwayat Kehadiran Saya</h1>
+        <div class="card-ui overflow-hidden">
+          <table class="w-full text-left text-xs">
+            <thead class="bg-slate-50 dark:bg-slate-800/70 text-slate-500 uppercase text-[10px]">
+              <tr><th class="p-3">Tanggal</th><th class="p-3">Program</th><th class="p-3">Pertemuan</th><th class="p-3">Status</th><th class="p-3">Catatan</th></tr>
+            </thead>
+            <tbody class="divide-y divide-slate-200 dark:divide-slate-700">
+              ${myAtt.map(a => `
+                <tr>
+                  <td class="p-3">${formatDateId(a.tanggal_waktu)}</td>
+                  <td class="p-3 font-semibold">${escapeHtml(getProgramObj(a.id_kelas).nama_program)}</td>
+                  <td class="p-3">Ke-${a.pertemuan_ke}</td>
+                  <td class="p-3">${statusBadge(a.status_hadir)}</td>
+                  <td class="p-3 text-slate-500">${escapeHtml(a.catatan_instruktur || '-')}</td>
+                </tr>
+              `).join('') || `<tr><td colspan="5" class="p-6 text-center text-slate-400">Belum ada catatan presensi.</td></tr>`}
+            </tbody>
+          </table>
+        </div>
+      </div>
+    `;
+  }
+
+  if (!state.attUnsaved) loadAttendanceDraft();
+  const students = getEnrolledStudents(state.attClassId);
+
+  return `
+    <div class="space-y-5">
+      <div class="flex flex-col md:flex-row md:items-center justify-between gap-3">
+        <div>
+          <h1 class="font-display font-extrabold text-xl">Presensi Digital &amp; QR Kelas</h1>
+          <p class="text-xs text-slate-500">Catat kehadiran per pertemuan dan simpan batch ke spreadsheet.</p>
+        </div>
+        <div class="flex flex-wrap gap-2">
+          <button onclick="toggleAttQr()" class="btn-outline text-xs"><i data-lucide="qr-code" class="w-4 h-4"></i> ${state.attQrOpen ? 'Tutup QR' : 'Tampilkan QR Sesi'}</button>
+          <button onclick="markAllHadir()" class="btn-outline text-xs">Semua Hadir</button>
+          <button onclick="submitAttendanceBatch()" class="btn-primary text-xs"><i data-lucide="save" class="w-4 h-4"></i> Simpan Presensi</button>
+        </div>
+      </div>
+
+      <div class="card-ui p-4 grid sm:grid-cols-3 gap-3">
+        <div>
+          <label class="block text-[11px] font-semibold mb-1">Program / Kelas</label>
+          <select onchange="state.attClassId=this.value;state.attUnsaved=false;renderActiveOnly()" class="input-ui text-xs">
+            ${programs.map(p => `<option value="${p.id_kelas}" ${p.id_kelas === state.attClassId ? 'selected' : ''}>${escapeHtml(p.nama_program)}</option>`).join('')}
+          </select>
+        </div>
+        <div>
+          <label class="block text-[11px] font-semibold mb-1">Pertemuan Ke-</label>
+          <input type="number" min="1" max="36" value="${state.attSessionNo}" onchange="state.attSessionNo=Number(this.value||1);state.attUnsaved=false;renderActiveOnly()" class="input-ui text-xs" />
+        </div>
+        <div>
+          <label class="block text-[11px] font-semibold mb-1">Tanggal</label>
+          <input type="date" value="${state.attDate}" onchange="state.attDate=this.value" class="input-ui text-xs" />
+        </div>
+      </div>
+
+      ${state.attQrOpen ? `
+        <div class="card-ui p-5 flex flex-col sm:flex-row items-center gap-5 border-brand-700 bg-brand-50/40 dark:bg-blue-950/30">
+          <img src="https://api.qrserver.com/v1/create-qr-code/?size=160x160&data=${encodeURIComponent(state.attQrToken)}" alt="QR Presensi" class="w-36 h-36 rounded-lg bg-white p-2 border" />
+          <div class="text-xs space-y-1">
+            <span class="badge badge-green">QR Dinamis Aktif (Refresh tiap 30 dtk)</span>
+            <div class="font-display font-bold text-base mt-1">${escapeHtml(getProgramObj(state.attClassId).nama_program)} — Pertemuan ke-${state.attSessionNo}</div>
+            <div class="font-mono text-slate-600 dark:text-slate-300">Token Sesi: <strong>${escapeHtml(state.attQrToken)}</strong></div>
+          </div>
+        </div>
+      ` : ''}
+
+      <div class="card-ui overflow-hidden">
+        <div class="overflow-x-auto">
+          <table class="w-full text-left text-xs">
+            <thead class="bg-slate-50 dark:bg-slate-800/70 text-slate-500 uppercase text-[10px]">
+              <tr><th class="p-3">Peserta Didik</th><th class="p-3">Status Kehadiran</th><th class="p-3">Catatan Instruktur</th></tr>
+            </thead>
+            <tbody class="divide-y divide-slate-200 dark:divide-slate-700">
+              ${students.map(s => {
+                const draft = state.attDraft[s.id_user] || { status_hadir: 'Hadir', catatan_instruktur: '' };
+                return `
+                  <tr>
+                    <td class="p-3"><div class="font-semibold">${escapeHtml(s.nama_lengkap)}</div><div class="text-[10px] text-slate-500">${escapeHtml(s.username_email)}</div></td>
+                    <td class="p-3">
+                      <div class="flex flex-wrap gap-1">
+                        ${['Hadir', 'Izin', 'Sakit', 'Alpa'].map(st => `
+                          <button type="button" onclick="setAttDraft('${s.id_user}','status_hadir','${st}')" class="px-2.5 py-1 rounded text-[11px] font-semibold border ${draft.status_hadir === st ? 'bg-brand-700 text-white border-brand-700' : 'border-slate-200 dark:border-slate-700'}">${st}</button>
+                        `).join('')}
+                      </div>
+                    </td>
+                    <td class="p-3"><input type="text" value="${escapeHtml(draft.catatan_instruktur)}" oninput="setAttDraft('${s.id_user}','catatan_instruktur',this.value,true)" class="input-ui text-xs py-1" placeholder="Catatan singkat..." /></td>
+                  </tr>
+                `;
+              }).join('') || `<tr><td colspan="3" class="p-8 text-center text-slate-400">Belum ada peserta berstatus Lunas di kelas ini.</td></tr>`}
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  `;
+}
+
+function toggleAttQr() {
+  state.attQrOpen = !state.attQrOpen;
+  if (state.attQrTimer) { clearInterval(state.attQrTimer); state.attQrTimer = null; }
+  const genToken = () => `GAMA-${state.attClassId}-P${state.attSessionNo}-${Math.random().toString(36).slice(2, 7).toUpperCase()}`;
+  if (state.attQrOpen) {
+    state.attQrToken = genToken();
+    state.attQrTimer = setInterval(() => { state.attQrToken = genToken(); if (state.view === 'attendance') renderActiveOnly(); }, 30000);
+  }
+  renderActiveOnly();
+}
+
+function setAttDraft(uid, field, val, silent = false) {
+  if (!state.attDraft[uid]) state.attDraft[uid] = { status_hadir: 'Hadir', catatan_instruktur: '' };
+  state.attDraft[uid][field] = val;
+  state.attUnsaved = true;
+  if (!silent) renderActiveOnly();
+}
+
+function markAllHadir() {
+  Object.keys(state.attDraft).forEach(uid => { state.attDraft[uid].status_hadir = 'Hadir'; });
+  state.attUnsaved = true;
+  renderActiveOnly();
+}
+
+async function submitAttendanceBatch() {
+  const entries = Object.entries(state.attDraft).map(([id_siswa, v]) => ({ id_siswa, ...v }));
+  if (!entries.length) return showToast('Tidak ada siswa untuk dipresensi.', 'warning');
+  setLoading(true, 'Menyimpan presensi...');
+  try {
+    const res = await apiPost('saveAttendanceBatch', {
+      id_kelas: state.attClassId, pertemuan_ke: state.attSessionNo, tanggal: state.attDate, entries
+    });
+    if (res.success) {
+      state.attUnsaved = false;
+      showToast(res.message);
+      await loadBootstrap(true);
+    } else showToast(res.message || 'Gagal menyimpan presensi.', 'error');
+  } finally { setLoading(false); }
+}
+
+// =========================================================================
+// 7. LMS: MATERI MODUL & PENILAIAN TUGAS
+// =========================================================================
+function renderLmsView() {
+  const role = state.user.role;
+  const canManage = role === 'Admin' || role === 'Instruktur';
+  const programs = state.data.programs || [];
+  if (!state.lmsClassId && programs.length) state.lmsClassId = programs[0].id_kelas;
+
+  const materials = state.data.materials.filter(m => m.id_kelas === state.lmsClassId).sort((a, b) => Number(a.urutan_bab) - Number(b.urutan_bab));
+  const tasks = state.data.tasks.filter(t => t.id_kelas === state.lmsClassId && (canManage || t.id_siswa === state.user.id_user));
+
+  return `
+    <div class="space-y-6">
+      <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div>
+          <h1 class="font-display font-extrabold text-xl">LMS, Modul Belajar &amp; Penilaian</h1>
+          <p class="text-xs text-slate-500">Akses materi kursus dan kelola tugas praktik siswa.</p>
+        </div>
+        <div class="flex flex-wrap gap-2">
+          <select onchange="state.lmsClassId=this.value;renderActiveOnly()" class="input-ui text-xs w-auto">
+            ${programs.map(p => `<option value="${p.id_kelas}" ${p.id_kelas === state.lmsClassId ? 'selected' : ''}>${escapeHtml(p.nama_program)}</option>`).join('')}
+          </select>
+          ${canManage ? `<button onclick="openMaterialModal()" class="btn-primary text-xs"><i data-lucide="plus" class="w-4 h-4"></i> Tambah Materi</button>`
+            : `<button onclick="openSubmitTaskModal()" class="btn-emerald text-xs"><i data-lucide="upload" class="w-4 h-4"></i> Kumpulkan Tugas</button>`}
+        </div>
+      </div>
+
+      <div class="grid lg:grid-cols-12 gap-6">
+        <div class="lg:col-span-6 space-y-3">
+          <h2 class="font-display font-bold text-sm">Daftar Materi Pembelajaran (${materials.length})</h2>
+          ${materials.map(m => `
+            <div class="card-ui p-4 flex items-start justify-between gap-3">
+              <div class="min-w-0">
+                <div class="flex items-center gap-2"><span class="badge badge-blue">Bab ${m.urutan_bab}</span><span class="badge badge-slate">${escapeHtml(m.tipe_materi)}</span></div>
+                <h3 class="font-bold text-sm mt-2">${escapeHtml(m.judul_materi)}</h3>
+                <p class="text-xs text-slate-500 mt-1">${escapeHtml(m.deskripsi || '')}</p>
+                <a href="${escapeHtml(m.url_materi)}" target="_blank" class="inline-flex items-center gap-1 text-xs font-semibold text-brand-700 dark:text-blue-400 mt-2 hover:underline">Buka Materi <i data-lucide="external-link" class="w-3.5 h-3.5"></i></a>
+              </div>
+              ${canManage ? `<button onclick="removeMaterial('${m.id_materi}')" class="text-red-500 hover:bg-red-50 dark:hover:bg-red-950/40 p-1.5 rounded-lg" title="Hapus"><i data-lucide="trash-2" class="w-4 h-4"></i></button>` : ''}
+            </div>
+          `).join('') || `<div class="card-ui p-6 text-center text-xs text-slate-400">Belum ada materi pada program ini.</div>`}
+        </div>
+
+        <div class="lg:col-span-6 space-y-3">
+          <div class="flex items-center justify-between">
+            <h2 class="font-display font-bold text-sm">Tugas &amp; Evaluasi (${tasks.length})</h2>
+            ${canManage && tasks.length ? `<button onclick="submitGradesBatch()" class="btn-emerald text-xs py-1.5"><i data-lucide="check-circle" class="w-3.5 h-3.5"></i> Simpan Nilai</button>` : ''}
+          </div>
+          ${tasks.map(t => `
+            <div class="card-ui p-4 space-y-2.5">
+              <div class="flex items-start justify-between gap-2">
+                <div>
+                  <div class="font-bold text-xs">${escapeHtml(t.judul_tugas)}</div>
+                  <div class="text-[11px] text-slate-500">Peserta: <strong>${escapeHtml(getUserName(t.id_siswa))}</strong></div>
+                </div>
+                <span class="badge ${Number(t.nilai_angka) >= 70 ? 'badge-green' : 'badge-slate'}">${escapeHtml(t.predikat || 'Belum Dinilai')}</span>
+              </div>
+              <a href="${escapeHtml(t.url_jawaban)}" target="_blank" class="inline-flex items-center gap-1 text-xs text-brand-700 dark:text-blue-400 hover:underline">Lihat File Jawaban <i data-lucide="external-link" class="w-3 h-3"></i></a>
+              ${canManage ? `
+                <div class="grid grid-cols-12 gap-2 pt-2 border-t border-slate-200 dark:border-slate-700">
+                  <input data-grade-score="${t.id_tugas}" type="number" min="0" max="100" value="${t.nilai_angka}" placeholder="0-100" class="col-span-3 input-ui text-xs py-1.5" />
+                  <input data-grade-fb="${t.id_tugas}" type="text" value="${escapeHtml(t.feedback_instruktur || '')}" placeholder="Feedback instruktur..." class="col-span-9 input-ui text-xs py-1.5" />
+                </div>
+              ` : (t.feedback_instruktur ? `<div class="text-xs bg-slate-50 dark:bg-slate-900 p-2.5 rounded-lg"><strong>Catatan Instruktur:</strong> ${escapeHtml(t.feedback_instruktur)} (Nilai: <strong>${t.nilai_angka || '-'}</strong>)</div>` : '')}
+            </div>
+          `).join('') || `<div class="card-ui p-6 text-center text-xs text-slate-400">Belum ada tugas dikumpulkan.</div>`}
+        </div>
+      </div>
+    </div>
+  `;
+}
+
+function openMaterialModal() {
+  openModal(`
+    <form onsubmit="submitMaterial(event)" class="p-6 space-y-4">
+      <div class="flex justify-between items-center"><h3 class="font-display font-bold text-base">Tambah Materi Baru</h3><button type="button" onclick="closeModal()" class="text-lg">&times;</button></div>
+      <div class="grid grid-cols-2 gap-3">
+        <div><label class="block text-xs font-semibold mb-1">Urutan Bab</label><input id="mat-bab" type="number" min="1" value="1" required class="input-ui text-xs" /></div>
+        <div><label class="block text-xs font-semibold mb-1">Tipe</label><select id="mat-tipe" class="input-ui text-xs"><option>PDF</option><option>Video YouTube</option><option>Link</option></select></div>
+      </div>
+      <div><label class="block text-xs font-semibold mb-1">Judul Materi *</label><input id="mat-judul" type="text" required class="input-ui text-xs" /></div>
+      <div><label class="block text-xs font-semibold mb-1">Deskripsi Singkat</label><textarea id="mat-desc" rows="2" class="input-ui text-xs"></textarea></div>
+      <div><label class="block text-xs font-semibold mb-1">URL Materi (Drive / YouTube / Web) *</label><input id="mat-url" type="url" required class="input-ui text-xs" placeholder="https://..." /></div>
+      <div class="flex justify-end gap-2"><button type="button" onclick="closeModal()" class="btn-outline text-xs">Batal</button><button type="submit" class="btn-primary text-xs">Simpan Materi</button></div>
+    </form>
+  `, 'max-w-md');
+}
+
+async function submitMaterial(e) {
+  e.preventDefault();
+  setLoading(true, 'Menyimpan materi...');
+  try {
+    const res = await apiPost('saveMaterial', {
+      id_kelas: state.lmsClassId,
+      urutan_bab: Number(document.getElementById('mat-bab').value || 1),
+      tipe_materi: document.getElementById('mat-tipe').value,
+      judul_materi: document.getElementById('mat-judul').value.trim(),
+      deskripsi: document.getElementById('mat-desc').value.trim(),
+      url_materi: document.getElementById('mat-url').value.trim()
+    });
+    if (res.success) { showToast(res.message); closeModal(); await loadBootstrap(true); renderActiveOnly(); }
+    else showToast(res.message, 'error');
+  } finally { setLoading(false); }
+}
+
+async function removeMaterial(idMateri) {
+  if (!confirm('Hapus materi ini?')) return;
+  const res = await apiPost('deleteMaterial', { id_materi: idMateri });
+  if (res.success) { showToast(res.message); await loadBootstrap(true); renderActiveOnly(); }
+}
+
+function openSubmitTaskModal() {
+  openModal(`
+    <form onsubmit="submitStudentTask(event)" class="p-6 space-y-4">
+      <div class="flex justify-between items-center"><h3 class="font-display font-bold text-base">Kumpulkan Tugas Praktik</h3><button type="button" onclick="closeModal()" class="text-lg">&times;</button></div>
+      <div><label class="block text-xs font-semibold mb-1">Judul Tugas *</label><input id="tsk-judul" type="text" required class="input-ui text-xs" placeholder="Proyek 1: ..." /></div>
+      <div><label class="block text-xs font-semibold mb-1">Tautan Google Drive / Hasil Karya *</label><input id="tsk-url" type="url" required class="input-ui text-xs" placeholder="https://drive.google.com/..." /></div>
+      <div class="flex justify-end gap-2"><button type="button" onclick="closeModal()" class="btn-outline text-xs">Batal</button><button type="submit" class="btn-emerald text-xs">Kirim Tugas</button></div>
+    </form>
+  `, 'max-w-md');
+}
+
+async function submitStudentTask(e) {
+  e.preventDefault();
+  setLoading(true, 'Mengirim tugas...');
+  try {
+    const res = await apiPost('submitTask', {
+      id_kelas: state.lmsClassId,
+      judul_tugas: document.getElementById('tsk-judul').value.trim(),
+      url_jawaban: document.getElementById('tsk-url').value.trim()
+    });
+    if (res.success) { showToast(res.message); closeModal(); await loadBootstrap(true); renderActiveOnly(); }
+    else showToast(res.message, 'error');
+  } finally { setLoading(false); }
+}
+
+async function submitGradesBatch() {
+  const items = Array.from(document.querySelectorAll('[data-grade-score]')).map(el => {
+    const id = el.dataset.gradeScore;
+    const fb = document.querySelector(`[data-grade-fb="${id}"]`)?.value || '';
+    return { id_tugas: id, nilai_angka: Number(el.value || 0), feedback_instruktur: fb.trim() };
+  });
+  setLoading(true, 'Menyimpan penilaian...');
+  try {
+    const res = await apiPost('saveGradesBatch', { items });
+    if (res.success) { showToast(res.message); await loadBootstrap(true); renderActiveOnly(); }
+    else showToast(res.message, 'error');
+  } finally { setLoading(false); }
+}
+
+// =========================================================================
+// 8. SERTIFIKAT KELULUSAN & ARSIP QR
+// =========================================================================
+function renderCertificatesView() {
+  const isStaff = state.user.role === 'Admin' || state.user.role === 'Instruktur';
+  const issued = state.data.certificates.filter(c => isStaff || c.id_siswa === state.user.id_user);
+  const issuedKey = new Set(state.data.certificates.map(c => `${c.id_siswa}_${c.id_kelas}`));
+  const eligible = state.data.registrations.filter(r => r.status_verifikasi === 'Lunas' && !issuedKey.has(`${r.id_siswa}_${r.id_kelas}`));
+
+  return `
+    <div class="space-y-5">
+      <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div>
+          <h1 class="font-display font-extrabold text-xl">e-Sertifikat &amp; Arsip Kelulusan</h1>
+          <p class="text-xs text-slate-500">Terbitkan sertifikat otomatis ber-QR Code dan cetak format A4 resmi.</p>
+        </div>
+        ${isStaff ? `
+          <div class="flex gap-2">
+            <button onclick="state.certTab='eligible';renderActiveOnly()" class="px-3 py-1.5 rounded-lg text-xs font-semibold border ${state.certTab === 'eligible' ? 'bg-brand-700 text-white border-brand-700' : 'border-slate-200 dark:border-slate-700'}">Siap Terbit (${eligible.length})</button>
+            <button onclick="state.certTab='issued';renderActiveOnly()" class="px-3 py-1.5 rounded-lg text-xs font-semibold border ${state.certTab === 'issued' ? 'bg-brand-700 text-white border-brand-700' : 'border-slate-200 dark:border-slate-700'}">Arsip Terbit (${issued.length})</button>
+          </div>
+        ` : ''}
+      </div>
+
+      ${isStaff && state.certTab === 'eligible' ? `
+        <div class="card-ui overflow-hidden">
+          <div class="overflow-x-auto">
+            <table class="w-full text-left text-xs">
+              <thead class="bg-slate-50 dark:bg-slate-800/70 text-slate-500 uppercase text-[10px]">
+                <tr><th class="p-3">Peserta</th><th class="p-3">Program</th><th class="p-3">Rata-Rata Nilai</th><th class="p-3 text-right">Aksi</th></tr>
+              </thead>
+              <tbody class="divide-y divide-slate-200 dark:divide-slate-700">
+                ${eligible.map(r => {
+                  const tList = state.data.tasks.filter(t => t.id_siswa === r.id_siswa && t.id_kelas === r.id_kelas && t.nilai_angka !== '');
+                  const avg = tList.length ? Math.round(tList.reduce((a, b) => a + Number(b.nilai_angka), 0) / tList.length) : 85;
+                  const pred = avg >= 90 ? 'Sangat Baik (A)' : avg >= 80 ? 'Baik (B)' : 'Cukup (C)';
+                  return `
+                    <tr>
+                      <td class="p-3 font-semibold">${escapeHtml(getUserName(r.id_siswa))}</td>
+                      <td class="p-3">${escapeHtml(getProgramObj(r.id_kelas).nama_program)}</td>
+                      <td class="p-3"><span class="badge badge-blue">${avg} — ${pred}</span></td>
+                      <td class="p-3 text-right"><button onclick="issueCertificate('${r.id_siswa}','${r.id_kelas}',${avg},'${pred}')" class="btn-emerald text-[11px] py-1.5">Terbitkan Sertifikat</button></td>
+                    </tr>
+                  `;
+                }).join('') || `<tr><td colspan="4" class="p-8 text-center text-slate-400">Semua peserta lunas sudah diterbitkan sertifikatnya.</td></tr>`}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      ` : `
+        <div class="grid md:grid-cols-2 gap-4">
+          ${issued.map(c => `
+            <div class="card-ui p-5 flex flex-col justify-between gap-4">
+              <div>
+                <div class="flex items-center justify-between gap-2">
+                  <span class="badge badge-green">${escapeHtml(c.predikat_lulus)}</span>
+                  <span class="text-[11px] text-slate-500">${escapeHtml(c.tanggal_terbit)}</span>
+                </div>
+                <h3 class="font-display font-bold text-base mt-2">${escapeHtml(getUserName(c.id_siswa))}</h3>
+                <div class="text-xs text-slate-600 dark:text-slate-300">${escapeHtml(getProgramObj(c.id_kelas).nama_program)}</div>
+                <div class="font-mono text-[11px] text-brand-700 dark:text-blue-400 mt-2">No: ${escapeHtml(c.no_sertifikat)}</div>
+              </div>
+              <div class="flex flex-wrap gap-2 pt-3 border-t border-slate-200 dark:border-slate-700">
+                <button onclick="printCertificateSheet('${c.no_sertifikat}')" class="btn-primary text-xs py-1.5"><i data-lucide="printer" class="w-3.5 h-3.5"></i> Cetak / PDF</button>
+                <button onclick="state.verifyCode='${c.no_sertifikat}';navigate('verify');handleVerifyCertificate()" class="btn-outline text-xs py-1.5"><i data-lucide="qr-code" class="w-3.5 h-3.5"></i> Cek Validasi</button>
+              </div>
+            </div>
+          `).join('') || `<div class="col-span-full card-ui p-8 text-center text-xs text-slate-400">Belum ada sertifikat diterbitkan.</div>`}
+        </div>
+      `}
+    </div>
+  `;
+}
+
+async function issueCertificate(idSiswa, idKelas, nilaiAkhir, predikat) {
+  setLoading(true, 'Menerbitkan sertifikat...');
+  try {
+    const res = await apiPost('generateCertificate', { id_siswa: idSiswa, id_kelas: idKelas, nilai_akhir: nilaiAkhir, predikat_lulus: predikat });
+    if (res.success) {
+      showToast(res.message);
+      state.certTab = 'issued';
+      await loadBootstrap(true);
+      renderActiveOnly();
+    } else showToast(res.message, 'error');
+  } finally { setLoading(false); }
+}
+
+function printCertificateSheet(noCert) {
+  const c = state.data.certificates.find(x => x.no_sertifikat === noCert);
+  if (!c) return;
+  const s = state.data.settings || {};
+  const p = getProgramObj(c.id_kelas);
+  const verifyUrl = `${window.location.origin}${window.location.pathname}?verify=${encodeURIComponent(c.no_sertifikat)}`;
+  document.getElementById('print-area').innerHTML = `
+    <div style="border:8px double #1E40AF; padding:32px; text-align:center; font-family:serif;">
+      ${s.logo_url ? `<img src="${s.logo_url}" style="height:56px;margin:0 auto 10px;" />` : ''}
+      <div style="font-size:13px; letter-spacing:2px; color:#059669; font-weight:700;">${escapeHtml(s.nama_lkp || 'LKP GAMA')} • ${escapeHtml(s.akreditasi || '')}</div>
+      <h1 style="font-size:32px; color:#1E40AF; margin:10px 0 4px;">SERTIFIKAT KELULUSAN</h1>
+      <div style="font-size:12px; font-family:monospace; color:#475569;">Nomor: ${escapeHtml(c.no_sertifikat)}</div>
+      <p style="margin-top:24px; font-size:13px;">Diberikan dengan bangga kepada:</p>
+      <div style="font-size:28px; font-weight:700; margin:8px 0; border-bottom:2px solid #cbd5e1; display:inline-block; padding:0 24px;">${escapeHtml(getUserName(c.id_siswa))}</div>
+      <p style="margin:18px auto; max-width:600px; font-size:13px; line-height:1.6;">
+        Telah menyelesaikan pelatihan vokasi program <strong>${escapeHtml(p.nama_program)}</strong> (${p.total_jp || 54} Jam Pelajaran) dengan nilai akhir <strong>${c.nilai_akhir}</strong> dan predikat <strong>${escapeHtml(c.predikat_lulus)}</strong>.
+      </p>
+      <div style="display:flex; justify-content:space-between; align-items:flex-end; margin-top:36px; text-align:left;">
+        <div style="text-align:center;">
+          <img src="https://api.qrserver.com/v1/create-qr-code/?size=92x92&data=${encodeURIComponent(verifyUrl)}" style="width:92px;height:92px;" />
+          <div style="font-size:9px; color:#64748b; margin-top:4px;">Scan Verifikasi Keaslian</div>
+        </div>
+        <div style="text-align:center; font-size:12px;">
+          <div>Diterbitkan: ${escapeHtml(c.tanggal_terbit)}</div>
+          <div>Pimpinan ${escapeHtml(s.nama_lkp || 'LKP Gama')},</div>
+          ${s.ttd_url ? `<img src="${s.ttd_url}" style="height:52px;margin:4px auto;" />` : `<div style="height:52px;"></div>`}
+          <div style="font-weight:700; text-decoration:underline;">${escapeHtml(s.nama_pimpinan || '')}</div>
+          <div style="font-size:10px;">${escapeHtml(s.nip_pimpinan || '')}</div>
+        </div>
+      </div>
+    </div>
+  `;
+  window.print();
+}
+
+// =========================================================================
+// 9. PENGATURAN LEMBAGA, PROGRAM & PENGGUNA
+// =========================================================================
+function renderSettingsView() {
+  const s = state.data.settings || {};
+  return `
+    <div class="space-y-5">
+      <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div>
+          <h1 class="font-display font-extrabold text-xl">Pengaturan Sistem &amp; Master Data</h1>
+          <p class="text-xs text-slate-500">Kelola identitas lembaga, katalog program, dan akun pengguna.</p>
+        </div>
+        <div class="flex gap-2">
+          ${[['identity', 'Profil Lembaga'], ['programs', 'Program Kursus'], ['users', 'Pengguna']].map(([k, lbl]) => `
+            <button onclick="state.settingsTab='${k}';renderActiveOnly()" class="px-3 py-1.5 rounded-lg text-xs font-semibold border ${state.settingsTab === k ? 'bg-brand-700 text-white border-brand-700' : 'border-slate-200 dark:border-slate-700'}">${lbl}</button>
+          `).join('')}
+        </div>
+      </div>
+
+      ${state.settingsTab === 'identity' ? `
+        <form onsubmit="submitSettings(event)" class="card-ui p-6 grid sm:grid-cols-2 gap-4">
+          <div><label class="block text-xs font-semibold mb-1">Nama LKP</label><input id="set-nama" value="${escapeHtml(s.nama_lkp)}" class="input-ui text-xs" required /></div>
+          <div><label class="block text-xs font-semibold mb-1">Akreditasi</label><input id="set-akr" value="${escapeHtml(s.akreditasi)}" class="input-ui text-xs" /></div>
+          <div><label class="block text-xs font-semibold mb-1">NPSN</label><input id="set-npsn" value="${escapeHtml(s.npsn)}" class="input-ui text-xs" /></div>
+          <div><label class="block text-xs font-semibold mb-1">WhatsApp Admin</label><input id="set-wa" value="${escapeHtml(s.no_wa)}" class="input-ui text-xs" /></div>
+          <div><label class="block text-xs font-semibold mb-1">Nama Pimpinan</label><input id="set-pimp" value="${escapeHtml(s.nama_pimpinan)}" class="input-ui text-xs" /></div>
+          <div><label class="block text-xs font-semibold mb-1">NIP/NRP Pimpinan</label><input id="set-nip" value="${escapeHtml(s.nip_pimpinan)}" class="input-ui text-xs" /></div>
+          <div class="sm:col-span-2"><label class="block text-xs font-semibold mb-1">Alamat Lembaga</label><input id="set-alamat" value="${escapeHtml(s.alamat)}" class="input-ui text-xs" /></div>
+          <div><label class="block text-xs font-semibold mb-1">Upload Logo Baru (Opsional)</label><input id="set-logo" type="file" accept="image/*" class="input-ui text-xs py-1.5" /></div>
+          <div><label class="block text-xs font-semibold mb-1">Upload TTD Pimpinan (Opsional)</label><input id="set-ttd" type="file" accept="image/*" class="input-ui text-xs py-1.5" /></div>
+          <div class="sm:col-span-2 flex justify-end"><button type="submit" class="btn-primary text-xs"><i data-lucide="save" class="w-4 h-4"></i> Simpan Profil Lembaga</button></div>
+        </form>
+      ` : state.settingsTab === 'programs' ? `
+        <div class="space-y-3">
+          <div class="flex justify-end"><button onclick="openProgramModal()" class="btn-primary text-xs"><i data-lucide="plus" class="w-4 h-4"></i> Tambah Program</button></div>
+          <div class="grid md:grid-cols-2 gap-4">
+            ${state.data.programs.map(p => `
+              <div class="card-ui p-4 flex justify-between gap-3">
+                <div>
+                  <div class="font-bold text-sm">${escapeHtml(p.nama_program)}</div>
+                  <div class="text-xs text-slate-500 mt-1">${p.total_jp} JP • ${formatRp(p.biaya)} • Kuota ${p.kuota}</div>
+                  <div class="text-[11px] text-slate-500">${escapeHtml(p.jadwal)}</div>
+                </div>
+                <button onclick="openProgramModal('${p.id_kelas}')" class="btn-outline text-xs h-fit py-1">Edit</button>
+              </div>
+            `).join('')}
+          </div>
+        </div>
+      ` : `
+        <div class="space-y-3">
+          <div class="flex justify-end"><button onclick="openUserModal()" class="btn-primary text-xs"><i data-lucide="user-plus" class="w-4 h-4"></i> Tambah Pengguna</button></div>
+          <div class="card-ui overflow-hidden">
+            <table class="w-full text-left text-xs">
+              <thead class="bg-slate-50 dark:bg-slate-800/70 text-slate-500 uppercase text-[10px]">
+                <tr><th class="p-3">Nama</th><th class="p-3">Email</th><th class="p-3">Role</th><th class="p-3">Status</th><th class="p-3 text-right">Aksi</th></tr>
+              </thead>
+              <tbody class="divide-y divide-slate-200 dark:divide-slate-700">
+                ${state.data.users.map(u => `
+                  <tr>
+                    <td class="p-3 font-semibold">${escapeHtml(u.nama_lengkap)}</td>
+                    <td class="p-3">${escapeHtml(u.username_email)}</td>
+                    <td class="p-3"><span class="badge badge-blue">${escapeHtml(u.role)}</span></td>
+                    <td class="p-3">${statusBadge(u.status_akun)}</td>
+                    <td class="p-3 text-right"><button onclick="openUserModal('${u.id_user}')" class="btn-outline text-[11px] py-1">Edit</button></td>
+                  </tr>
+                `).join('')}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      `}
+    </div>
+  `;
+}
+
+async function submitSettings(e) {
+  e.preventDefault();
+  setLoading(true, 'Menyimpan profil lembaga...');
+  try {
+    const logoFile = document.getElementById('set-logo')?.files[0];
+    const ttdFile = document.getElementById('set-ttd')?.files[0];
+    const res = await apiPost('saveSettings', {
+      nama_lkp: document.getElementById('set-nama').value.trim(),
+      akreditasi: document.getElementById('set-akr').value.trim(),
+      npsn: document.getElementById('set-npsn').value.trim(),
+      no_wa: document.getElementById('set-wa').value.trim(),
+      nama_pimpinan: document.getElementById('set-pimp').value.trim(),
+      nip_pimpinan: document.getElementById('set-nip').value.trim(),
+      alamat: document.getElementById('set-alamat').value.trim(),
+      logo_base64: logoFile ? await compressImageFile(logoFile, 400, 0.8) : '',
+      ttd_base64: ttdFile ? await compressImageFile(ttdFile, 400, 0.8) : ''
+    });
+    if (res.success) { showToast(res.message); state.shellMounted = ''; await loadBootstrap(true); render(); }
+    else showToast(res.message, 'error');
+  } finally { setLoading(false); }
+}
+
+function openProgramModal(idKelas = '') {
+  const p = state.data.programs.find(x => x.id_kelas === idKelas) || { nama_program: '', deskripsi: '', total_jp: 54, biaya: 1500000, jadwal: '', kuota: 25, status: 'Aktif' };
+  openModal(`
+    <form onsubmit="submitProgram(event,'${idKelas}')" class="p-6 space-y-3">
+      <div class="flex justify-between items-center"><h3 class="font-display font-bold text-base">${idKelas ? 'Edit' : 'Tambah'} Program Kursus</h3><button type="button" onclick="closeModal()" class="text-lg">&times;</button></div>
+      <div><label class="block text-xs font-semibold mb-1">Nama Program *</label><input id="prg-nama" value="${escapeHtml(p.nama_program)}" required class="input-ui text-xs" /></div>
+      <div><label class="block text-xs font-semibold mb-1">Deskripsi</label><textarea id="prg-desc" rows="2" class="input-ui text-xs">${escapeHtml(p.deskripsi)}</textarea></div>
+      <div class="grid grid-cols-3 gap-2">
+        <div><label class="block text-xs font-semibold mb-1">Total JP</label><input id="prg-jp" type="number" value="${p.total_jp}" class="input-ui text-xs" /></div>
+        <div><label class="block text-xs font-semibold mb-1">Biaya (Rp)</label><input id="prg-biaya" type="number" value="${p.biaya}" class="input-ui text-xs" /></div>
+        <div><label class="block text-xs font-semibold mb-1">Kuota</label><input id="prg-kuota" type="number" value="${p.kuota}" class="input-ui text-xs" /></div>
+      </div>
+      <div><label class="block text-xs font-semibold mb-1">Jadwal</label><input id="prg-jadwal" value="${escapeHtml(p.jadwal)}" class="input-ui text-xs" /></div>
+      <div class="flex justify-end gap-2 pt-2"><button type="button" onclick="closeModal()" class="btn-outline text-xs">Batal</button><button type="submit" class="btn-primary text-xs">Simpan</button></div>
+    </form>
+  `, 'max-w-md');
+}
+
+async function submitProgram(e, idKelas) {
+  e.preventDefault();
+  const res = await apiPost('saveProgram', {
+    id_kelas: idKelas,
+    nama_program: document.getElementById('prg-nama').value.trim(),
+    deskripsi: document.getElementById('prg-desc').value.trim(),
+    total_jp: Number(document.getElementById('prg-jp').value || 54),
+    biaya: Number(document.getElementById('prg-biaya').value || 0),
+    kuota: Number(document.getElementById('prg-kuota').value || 25),
+    jadwal: document.getElementById('prg-jadwal').value.trim(),
+    status: 'Aktif'
+  });
+  if (res.success) { showToast(res.message); closeModal(); await loadBootstrap(true); renderActiveOnly(); }
+}
+
+function openUserModal(idUser = '') {
+  const u = state.data.users.find(x => x.id_user === idUser) || { nama_lengkap: '', username_email: '', no_wa: '', role: 'Siswa', status_akun: 'Aktif' };
+  openModal(`
+    <form onsubmit="submitUser(event,'${idUser}')" class="p-6 space-y-3">
+      <div class="flex justify-between items-center"><h3 class="font-display font-bold text-base">${idUser ? 'Edit' : 'Tambah'} Pengguna</h3><button type="button" onclick="closeModal()" class="text-lg">&times;</button></div>
+      <div><label class="block text-xs font-semibold mb-1">Nama Lengkap *</label><input id="usr-nama" value="${escapeHtml(u.nama_lengkap)}" required class="input-ui text-xs" /></div>
+      <div><label class="block text-xs font-semibold mb-1">Email *</label><input id="usr-email" type="email" value="${escapeHtml(u.username_email)}" required class="input-ui text-xs" /></div>
+      <div class="grid grid-cols-2 gap-2">
+        <div><label class="block text-xs font-semibold mb-1">WhatsApp</label><input id="usr-wa" value="${escapeHtml(u.no_wa)}" class="input-ui text-xs" /></div>
+        <div><label class="block text-xs font-semibold mb-1">Role</label><select id="usr-role" class="input-ui text-xs">${['Admin', 'Instruktur', 'Siswa'].map(r => `<option ${u.role === r ? 'selected' : ''}>${r}</option>`).join('')}</select></div>
+      </div>
+      <div class="flex justify-end gap-2 pt-2"><button type="button" onclick="closeModal()" class="btn-outline text-xs">Batal</button><button type="submit" class="btn-primary text-xs">Simpan</button></div>
+    </form>
+  `, 'max-w-md');
+}
+
+async function submitUser(e, idUser) {
+  e.preventDefault();
+  const res = await apiPost('saveUser', {
+    id_user: idUser,
+    nama_lengkap: document.getElementById('usr-nama').value.trim(),
+    username_email: document.getElementById('usr-email').value.trim(),
+    no_wa: document.getElementById('usr-wa').value.trim(),
+    role: document.getElementById('usr-role').value,
+    status_akun: 'Aktif'
+  });
+  if (res.success) { showToast(res.message); closeModal(); await loadBootstrap(true); renderActiveOnly(); }
+}
+
+// =========================================================================
+// 10. INISIALISASI APLIKASI (BOOTSTRAP)
+// =========================================================================
+document.addEventListener('DOMContentLoaded', () => {
+  document.documentElement.classList.toggle('dark', state.darkMode);
+  document.getElementById('modal-root')?.addEventListener('click', e => {
+    if (e.target.id === 'modal-root') closeModal();
+  });
+
+  const params = new URLSearchParams(window.location.search);
+  const verifyParam = params.get('verify');
+  if (verifyParam) {
+    state.verifyCode = verifyParam;
+    state.view = 'verify';
+    loadPublic(true).finally(() => handleVerifyCertificate());
+    return;
+  }
+
+  if (state.token && state.user) {
+    navigate('dashboard');
+  } else {
+    navigate(params.get('view') === 'catalog' ? 'catalog' : 'login');
+  }
+});11px] font-bold text-slate-500">PROGRAM AKTIF</span><span class="p-2 rounded-lg bg-emerald-50 dark:bg-emerald-950/60 text-emerald-600"><i data-lucide="book-marked" class="w-4 h-4"></i></span></div>
           <div class="font-display font-extrabold text-2xl lg:text-3xl mt-2">${d.programs.length}</div>
           <div class="mt-2"><span class="badge badge-blue">Kejuruan Vokasi</span></div>
         </div>
