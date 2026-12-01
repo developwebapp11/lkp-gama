@@ -1,0 +1,67 @@
+<!DOCTYPE html>
+<html lang="id" class="light">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>SIM-LKP Gama — Sistem Informasi Manajemen LKP</title>
+  <meta name="description" content="Portal Akademik, Presensi Digital, LMS & e-Sertifikat QR LKP Gama. Lisensi Resmi Arraihan Academy." />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@500;600&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap" rel="stylesheet" />
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          colors: {
+            brand: { 50: '#EFF6FF', 100: '#DBEAFE', 600: '#1D4ED8', 700: '#1E40AF', 800: '#1E3A8A' },
+            emeraldBrand: { 50: '#ECFDF5', 600: '#059669', 700: '#047857' }
+          },
+          fontFamily: {
+            display: ['"Plus Jakarta Sans"', 'sans-serif'],
+            sans: ['Inter', 'sans-serif'],
+            mono: ['"JetBrains Mono"', 'monospace']
+          }
+        }
+      }
+    };
+  </script>
+  <script src="https://unpkg.com/lucide@latest"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.3/dist/chart.umd.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body class="bg-[#F8FAFC] dark:bg-[#0F172A] text-[#0F172A] dark:text-[#F8FAFC] font-sans antialiased transition-colors duration-200">
+
+  <!-- Background Sync Pill (Non-Blocking SWR Indicator) -->
+  <div id="sync-pill" class="hidden fixed bottom-20 lg:bottom-5 right-4 z-[9970] items-center gap-2 px-3 py-1.5 rounded-full bg-slate-900/90 dark:bg-slate-800 text-white text-[11px] font-medium shadow-lg border border-slate-700">
+    <span class="w-2 h-2 rounded-full bg-emerald-400 animate-ping"></span>
+    <span id="sync-pill-text">Menyinkronkan...</span>
+  </div>
+
+  <!-- Toast Notification Container -->
+  <div id="toast-container" class="fixed top-4 right-4 z-[9999] flex flex-col gap-2 max-w-sm w-[calc(100%-2rem)]"></div>
+
+  <!-- Blocking Loader (Hanya untuk aksi kritis seperti login / generate PDF) -->
+  <div id="global-loader" class="hidden fixed inset-0 z-[9990] bg-slate-900/35 backdrop-blur-[2px] items-center justify-center">
+    <div class="bg-white dark:bg-slate-800 px-5 py-4 rounded-xl shadow-xl border border-slate-200 dark:border-slate-700 flex items-center gap-3">
+      <div class="w-5 h-5 border-2 border-brand-700 border-t-transparent rounded-full animate-spin"></div>
+      <span id="loader-text" class="text-sm font-medium">Memproses data...</span>
+    </div>
+  </div>
+
+  <!-- Modal Container -->
+  <div id="modal-root" onclick="if(event.target===this) closeModal()" class="hidden fixed inset-0 z-[9980] bg-slate-900/55 backdrop-blur-xs items-center justify-center p-4 overflow-y-auto">
+    <div id="modal-card" class="bg-white dark:bg-slate-800 rounded-xl shadow-2xl border border-slate-200 dark:border-slate-700 w-full max-w-2xl overflow-hidden my-auto max-h-[92vh] flex flex-col"></div>
+  </div>
+
+  <!-- Main SPA Root -->
+  <div id="app" class="min-h-screen"></div>
+
+  <!-- Print-Only Official A4 Area -->
+  <div id="print-area" class="hidden print:block"></div>
+
+  <script src="app.js"></script>
+</body>
+</html>
