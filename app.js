@@ -39,6 +39,9 @@ const state = {
   settingsTab: 'identity',
   verifyCode: '',
   verifyResult: null,
+  galleryCategory: 'Semua',
+  galleryLightboxIdx: -1,
+  galleryUploadDataUrl: '',
   loginRoleTab: 'Admin',
   data: null,
   charts: []
@@ -111,6 +114,38 @@ function createDemoDataset() {
     ],
     certificates: [
       { no_sertifikat: 'GAMA-KLSD-2026-001', id_siswa: 'USR-0003', id_kelas: 'KLS-DGM', tanggal_terbit: '01 Desember 2026', nilai_akhir: 92, predikat_lulus: 'Sangat Baik (A)', url_pdf_sertifikat: '#', kode_verifikasi_qr: 'QR-GAMA001' }
+    ],
+    gallery: [
+      {
+        id_galeri: 'GAL-0001',
+        judul: 'Praktik Desain Grafis & Branding UMKM Angkatan XII',
+        kategori: 'Pelatihan',
+        tanggal_kegiatan: '2026-11-26',
+        deskripsi: 'Sesi praktik langsung penyusunan brand guideline dan vektor logo bersama instruktur industri.',
+        foto_url: 'data:image/svg+xml;utf8,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 600"><defs><linearGradient id="g1" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#1E3A8A"/><stop offset="100%" stop-color="#059669"/></linearGradient></defs><rect width="800" height="600" fill="url(#g1)"/><text x="50%" y="47%" fill="#fff" font-family="sans-serif" font-size="30" font-weight="bold" text-anchor="middle">Praktik Desain Grafis</text><text x="50%" y="55%" fill="#DBEAFE" font-family="sans-serif" font-size="18" text-anchor="middle">Dokumentasi Kegiatan LKP Gama</text></svg>'),
+        uploaded_by: 'Admin Pimpinan LKP Gama',
+        created_at: '2026-11-26T10:00:00Z'
+      },
+      {
+        id_galeri: 'GAL-0002',
+        judul: 'Uji Kompetensi Teknisi Jaringan Fiber Optic',
+        kategori: 'Uji Kompetensi',
+        tanggal_kegiatan: '2026-11-20',
+        deskripsi: 'Pelaksanaan uji kompetensi praktik splicing fiber optic dan konfigurasi router MikroTik.',
+        foto_url: 'data:image/svg+xml;utf8,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 600"><defs><linearGradient id="g2" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#0F172A"/><stop offset="100%" stop-color="#1D4ED8"/></linearGradient></defs><rect width="800" height="600" fill="url(#g2)"/><text x="50%" y="47%" fill="#fff" font-family="sans-serif" font-size="30" font-weight="bold" text-anchor="middle">Uji Kompetensi TKJ</text><text x="50%" y="55%" fill="#93C5FD" font-family="sans-serif" font-size="18" text-anchor="middle">Lab Jaringan LKP Gama</text></svg>'),
+        uploaded_by: 'Bima Arya, S.Ds.',
+        created_at: '2026-11-20T14:30:00Z'
+      },
+      {
+        id_galeri: 'GAL-0003',
+        judul: 'Wisuda & Penyerahan Sertifikat Kelulusan 2026',
+        kategori: 'Wisuda',
+        tanggal_kegiatan: '2026-11-12',
+        deskripsi: 'Momen kebanggaan penyerahan sertifikat kompetensi terverifikasi QR kepada para lulusan.',
+        foto_url: 'data:image/svg+xml;utf8,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 600"><defs><linearGradient id="g3" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#047857"/><stop offset="100%" stop-color="#1E40AF"/></linearGradient></defs><rect width="800" height="600" fill="url(#g3)"/><text x="50%" y="47%" fill="#fff" font-family="sans-serif" font-size="30" font-weight="bold" text-anchor="middle">Wisuda Lulusan 2026</text><text x="50%" y="55%" fill="#D1FAE5" font-family="sans-serif" font-size="18" text-anchor="middle">LKP Gama Terakreditasi</text></svg>'),
+        uploaded_by: 'Admin Pimpinan LKP Gama',
+        created_at: '2026-11-12T09:15:00Z'
+      }
     ]
   };
 }
@@ -171,7 +206,7 @@ async function demoApiHandler(method, action, payload) {
       ...p,
       terdaftar: state.data.registrations.filter(r => r.id_kelas === p.id_kelas && r.status_verifikasi !== 'Ditolak').length
     }));
-    return { success: true, data: { settings: state.data.settings, programs } };
+    return { success: true, data: { settings: state.data.settings, programs, gallery: state.data.gallery || [] } };
   }
   if (action === 'login') {
     const u = state.data.users.find(x => x.username_email.toLowerCase() === String(payload.email).toLowerCase());
@@ -284,6 +319,40 @@ async function demoApiHandler(method, action, payload) {
     if (u) Object.assign(u, safePayload);
     else state.data.users.push({ ...safePayload, id_user: 'USR-' + String(Date.now()).slice(-4), status_akun: safePayload.status_akun || 'Aktif' });
     return { success: true, message: 'Data pengguna tersimpan.' };
+  }
+  if (action === 'saveGalleryItem') {
+    if (!state.data.gallery) state.data.gallery = [];
+    if (payload.id_galeri) {
+      const idx = state.data.gallery.findIndex(g => g.id_galeri === payload.id_galeri);
+      if (idx >= 0) {
+        const updated = {
+          ...state.data.gallery[idx],
+          judul: payload.judul,
+          kategori: payload.kategori,
+          tanggal_kegiatan: payload.tanggal_kegiatan,
+          deskripsi: payload.deskripsi,
+          foto_url: payload.foto_base64 || state.data.gallery[idx].foto_url
+        };
+        state.data.gallery[idx] = updated;
+        return { success: true, message: 'Dokumentasi galeri diperbarui.', data: updated };
+      }
+    }
+    const item = {
+      id_galeri: 'GAL-' + String(Date.now()).slice(-4),
+      judul: payload.judul,
+      kategori: payload.kategori || 'Pelatihan',
+      tanggal_kegiatan: payload.tanggal_kegiatan || new Date().toISOString().slice(0, 10),
+      deskripsi: payload.deskripsi || '',
+      foto_url: payload.foto_base64 || '',
+      uploaded_by: state.user?.nama_lengkap || 'Admin',
+      created_at: new Date().toISOString()
+    };
+    state.data.gallery.unshift(item);
+    return { success: true, message: 'Foto kegiatan berhasil diunggah ke Galeri!', data: item };
+  }
+  if (action === 'deleteGalleryItem') {
+    state.data.gallery = (state.data.gallery || []).filter(g => g.id_galeri !== payload.id_galeri);
+    return { success: true, message: 'Foto kegiatan berhasil dihapus.' };
   }
   if (action === 'deleteUser') {
     if (state.user && payload.id_user === state.user.id_user) {
@@ -444,6 +513,9 @@ function onSearchDebounced(val, target = 'app') {
     if (target === 'catalog') {
       const grid = document.getElementById('catalog-grid');
       if (grid) { grid.innerHTML = renderCatalogCards(); lucide.createIcons(); }
+    } else if (target === 'gallery') {
+      const grid = document.getElementById('gallery-grid');
+      if (grid) { grid.innerHTML = renderGalleryGrid(); lucide.createIcons(); }
     } else {
       renderActiveOnly();
     }
@@ -462,8 +534,9 @@ async function navigate(view) {
   const searchBox = document.getElementById('global-search-input');
   if (searchBox) searchBox.value = '';
 
-  const isAppView = ['dashboard', 'registrations', 'attendance', 'lms', 'certificates', 'settings'].includes(view);
-  if (isAppView && !state.user) {
+  const isProtectedView = ['dashboard', 'registrations', 'attendance', 'lms', 'certificates', 'settings'].includes(view);
+  const isAppView = isProtectedView || (view === 'gallery' && Boolean(state.user));
+  if (isProtectedView && !state.user) {
     state.view = 'login';
     render();
     return;
@@ -511,7 +584,7 @@ async function loadPublic(silent = false) {
     if (res.success) {
       state.data = Object.assign(state.data || {}, res.data);
       saveLocalCache(STORAGE_KEYS.PUBLIC_CACHE, res.data);
-      if (silent && (state.view === 'catalog' || state.view === 'login')) {
+      if (silent && (state.view === 'catalog' || state.view === 'login' || state.view === 'gallery')) {
         state.shellMounted = '';
         render();
       }
@@ -563,7 +636,7 @@ function destroyCharts() {
 
 function render() {
   const root = document.getElementById('app');
-  const isAppView = ['dashboard', 'registrations', 'attendance', 'lms', 'certificates', 'settings'].includes(state.view);
+  const isAppView = ['dashboard', 'registrations', 'attendance', 'lms', 'certificates', 'settings'].includes(state.view) || (state.view === 'gallery' && Boolean(state.user));
 
   if (isAppView) {
     if (state.shellMounted !== 'app') {
@@ -587,6 +660,8 @@ function render() {
     root.innerHTML = renderPublicNavbar() + renderCatalogView() + renderPublicFooter();
   } else if (state.view === 'verify') {
     root.innerHTML = renderPublicNavbar() + renderVerifyView() + renderPublicFooter();
+  } else if (state.view === 'gallery') {
+    root.innerHTML = renderPublicNavbar() + `<div class="max-w-7xl mx-auto px-4 py-6">${renderGalleryView()}</div>` + renderPublicFooter();
   }
   lucide.createIcons();
 }
@@ -621,6 +696,7 @@ function renderActiveModule() {
     case 'attendance': return renderAttendanceView();
     case 'lms': return renderLmsView();
     case 'certificates': return renderCertificatesView();
+    case 'gallery': return renderGalleryView();
     case 'settings': return renderSettingsView();
     default: return renderDashboardView();
   }
@@ -645,7 +721,8 @@ function renderPublicNavbar() {
           </div>
         </button>
         <div class="flex items-center gap-2">
-          <button onclick="navigate('catalog')" class="hidden sm:inline-flex btn-outline text-xs py-1.5">Katalog Kursus</button>
+          <button onclick="navigate('catalog')" class="hidden sm:inline-flex btn-outline text-xs py-1.5">Katalog</button>
+          <button onclick="navigate('gallery')" class="btn-outline text-xs py-1.5"><i data-lucide="images" class="w-4 h-4"></i> <span class="hidden xs:inline">Galeri</span></button>
           <button onclick="navigate('verify')" class="btn-outline text-xs py-1.5"><i data-lucide="qr-code" class="w-4 h-4"></i> <span class="hidden xs:inline">Verifikasi QR</span></button>
           <button onclick="toggleTheme()" class="p-2 rounded-lg border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800" title="Mode Gelap/Terang">
             <i data-lucide="${state.darkMode ? 'sun' : 'moon'}" class="w-4 h-4"></i>
@@ -681,7 +758,8 @@ function renderAppShell(contentHtml) {
       items: [
         { id: 'registrations', label: 'Pendaftaran & Biaya', icon: 'credit-card', roles: ['Admin', 'Siswa'] },
         { id: 'attendance', label: 'Presensi Digital', icon: 'clipboard-check', roles: ['Admin', 'Instruktur', 'Siswa'] },
-        { id: 'lms', label: 'LMS & Modul', icon: 'book-open', roles: ['Admin', 'Instruktur', 'Siswa'] }
+        { id: 'lms', label: 'LMS & Modul', icon: 'book-open', roles: ['Admin', 'Instruktur', 'Siswa'] },
+        { id: 'gallery', label: 'Galeri Kegiatan', icon: 'images', roles: ['Admin', 'Instruktur', 'Siswa'] }
       ]
     },
     { label: 'KELULUSAN', items: [{ id: 'certificates', label: 'Sertifikat & Arsip', icon: 'award', roles: ['Admin', 'Instruktur', 'Siswa'] }] },
@@ -767,6 +845,7 @@ function renderAppShell(contentHtml) {
           </div>
           <div class="flex items-center gap-2">
             <span class="hidden sm:inline-flex badge ${role === 'Admin' ? 'badge-green' : role === 'Instruktur' ? 'badge-blue' : 'badge-slate'}">${escapeHtml(role)}</span>
+            <button onclick="navigate('gallery')" class="lg:hidden p-2 rounded-lg border border-slate-200 dark:border-slate-700 ${state.view === 'gallery' ? 'bg-brand-700 text-white border-brand-700' : ''}" title="Galeri Kegiatan"><i data-lucide="images" class="w-4 h-4"></i></button>
             <button onclick="loadBootstrap(true)" class="lg:hidden p-2 rounded-lg border border-slate-200 dark:border-slate-700" title="Sinkronkan"><i data-lucide="refresh-cw" class="w-4 h-4"></i></button>
             <button onclick="toggleTheme()" class="p-2 rounded-lg border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800" title="Ganti Tema">
               <i data-lucide="${state.darkMode ? 'sun' : 'moon'}" class="w-4 h-4"></i>
@@ -2137,14 +2216,338 @@ async function removeUser(idUser) {
   }
 }
 
+
+// =========================================================================
+// 9B. GALERI KEGIATAN & DOKUMENTASI (UPLOAD, FILTER, LIGHTBOX, OPTIMISTIC)
+// =========================================================================
+const GALLERY_CATEGORIES = ['Semua', 'Pelatihan', 'Uji Kompetensi', 'Wisuda', 'Kegiatan Umum'];
+
+function getFilteredGallery() {
+  const list = state.data?.gallery || [];
+  const q = (state.searchQuery || '').toLowerCase().trim();
+  return list.filter(g => {
+    const matchCat = state.galleryCategory === 'Semua' || g.kategori === state.galleryCategory;
+    const matchQ = !q || (String(g.judul || '') + ' ' + String(g.deskripsi || '') + ' ' + String(g.kategori || '')).toLowerCase().includes(q);
+    return matchCat && matchQ;
+  });
+}
+
+function renderGalleryView() {
+  const canUpload = state.user && (state.user.role === 'Admin' || state.user.role === 'Instruktur');
+  const totalPhotos = (state.data?.gallery || []).length;
+  const isPublicMode = !state.user;
+
+  return `
+    <div class="space-y-5 fade-in">
+      <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div>
+          <div class="flex items-center gap-2">
+            <h1 class="font-display font-extrabold text-xl">Galeri Kegiatan &amp; Dokumentasi</h1>
+            <span class="badge badge-blue">${totalPhotos} Foto</span>
+          </div>
+          <p class="text-xs text-slate-500 dark:text-slate-400 mt-0.5">Arsip dokumentasi pelatihan vokasi, uji kompetensi, dan kegiatan resmi LKP Gama.</p>
+        </div>
+        ${canUpload ? `
+          <button onclick="openGalleryUploadModal()" class="btn-primary text-xs shrink-0">
+            <i data-lucide="image-plus" class="w-4 h-4"></i> Upload Foto Kegiatan
+          </button>
+        ` : ''}
+      </div>
+
+      <div class="flex flex-col md:flex-row md:items-center justify-between gap-3">
+        <div class="flex flex-wrap gap-1.5">
+          ${GALLERY_CATEGORIES.map(cat => `
+            <button onclick="state.galleryCategory='${cat}';refreshGalleryGrid()" class="px-3 py-1.5 rounded-lg text-xs font-semibold border transition-colors ${state.galleryCategory === cat ? 'bg-brand-700 text-white border-brand-700' : 'bg-white dark:bg-slate-800 border-slate-200 dark:border-slate-700 hover:border-brand-600'}">
+              ${cat}
+            </button>
+          `).join('')}
+        </div>
+        ${isPublicMode ? `
+          <div class="relative w-full md:w-64">
+            <i data-lucide="search" class="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2"></i>
+            <input type="text" value="${escapeHtml(state.searchQuery)}" oninput="onSearchDebounced(this.value,'gallery')" placeholder="Cari dokumentasi..." class="input-ui pl-9 py-1.5 text-xs" />
+          </div>
+        ` : ''}
+      </div>
+
+      <div id="gallery-grid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
+        ${renderGalleryGrid()}
+      </div>
+    </div>
+  `;
+}
+
+function renderGalleryGrid() {
+  const canManage = state.user && (state.user.role === 'Admin' || state.user.role === 'Instruktur');
+  const items = getFilteredGallery();
+
+  if (!items.length) {
+    return `
+      <div class="col-span-full card-ui p-10 text-center space-y-2">
+        <div class="w-12 h-12 rounded-2xl bg-slate-100 dark:bg-slate-800 text-slate-400 mx-auto flex items-center justify-center">
+          <i data-lucide="images" class="w-6 h-6"></i>
+        </div>
+        <div class="font-display font-bold text-sm">Belum Ada Foto Dokumentasi</div>
+        <p class="text-xs text-slate-500">Foto kegiatan yang diunggah akan tampil di sini secara otomatis.</p>
+        ${canManage ? `<button onclick="openGalleryUploadModal()" class="btn-primary text-xs mt-2"><i data-lucide="upload" class="w-3.5 h-3.5"></i> Upload Foto Pertama</button>` : ''}
+      </div>
+    `;
+  }
+
+  return items.map((g, idx) => `
+    <article class="card-ui gallery-card overflow-hidden flex flex-col justify-between group">
+      <div>
+        <div onclick="openGalleryLightbox(${idx})" class="relative aspect-[4/3] bg-slate-100 dark:bg-slate-800 overflow-hidden cursor-pointer">
+          <img
+            src="${escapeHtml(g.foto_url)}"
+            alt="${escapeHtml(g.judul)}"
+            loading="lazy"
+            decoding="async"
+            onerror="this.src='data:image/svg+xml;utf8,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 400 300%22%3E%3Crect width=%22400%22 height=%22300%22 fill=%22%23e2e8f0%22/%3E%3Ctext x=%2250%25%22 y=%2250%25%22 fill=%22%2364748b%22 font-family=%22sans-serif%22 font-size=%2214%22 text-anchor=%22middle%22%3EGambar tidak tersedia%3C/text%3E%3C/svg%3E'"
+            class="w-full h-full object-cover transition-transform duration-300 group-hover:scale-105"
+          />
+          <div class="absolute inset-0 bg-gradient-to-t from-slate-900/60 via-transparent to-transparent opacity-0 group-hover:opacity-100 transition-opacity flex items-end justify-between p-3">
+            <span class="text-[11px] text-white font-semibold flex items-center gap-1"><i data-lucide="maximize-2" class="w-3.5 h-3.5"></i> Perbesar</span>
+          </div>
+          <span class="absolute top-2.5 left-2.5 badge badge-blue shadow-sm text-[10px]">${escapeHtml(g.kategori || 'Kegiatan')}</span>
+        </div>
+        <div class="p-3.5">
+          <div class="text-[10px] text-slate-500 flex items-center gap-1.5">
+            <i data-lucide="calendar" class="w-3 h-3"></i>
+            <span>${formatDateId(g.tanggal_kegiatan || g.created_at)}</span>
+          </div>
+          <h3 onclick="openGalleryLightbox(${idx})" class="font-display font-bold text-sm mt-1 leading-snug line-clamp-2 cursor-pointer hover:text-brand-700 dark:hover:text-blue-400">
+            ${escapeHtml(g.judul)}
+          </h3>
+          ${g.deskripsi ? `<p class="text-xs text-slate-500 dark:text-slate-400 mt-1 line-clamp-2">${escapeHtml(g.deskripsi)}</p>` : ''}
+        </div>
+      </div>
+      ${canManage ? `
+        <div class="px-3.5 py-2.5 border-t border-slate-100 dark:border-slate-700/70 flex items-center justify-between gap-2 bg-slate-50/50 dark:bg-slate-900/30">
+          <span class="text-[10px] text-slate-400 truncate">Oleh: ${escapeHtml(g.uploaded_by || 'Admin')}</span>
+          <div class="flex items-center gap-1 shrink-0">
+            <button onclick="openGalleryUploadModal('${g.id_galeri}')" class="p-1.5 rounded-md text-slate-500 hover:text-brand-700 hover:bg-blue-50 dark:hover:bg-blue-950/40" title="Edit">
+              <i data-lucide="pencil" class="w-3.5 h-3.5"></i>
+            </button>
+            <button onclick="removeGalleryItem('${g.id_galeri}')" class="p-1.5 rounded-md text-slate-500 hover:text-red-600 hover:bg-red-50 dark:hover:bg-red-950/40" title="Hapus">
+              <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>
+            </button>
+          </div>
+        </div>
+      ` : ''}
+    </article>
+  `).join('');
+}
+
+function refreshGalleryGrid() {
+  if (state.shellMounted === 'app') {
+    renderActiveOnly();
+  } else {
+    render();
+  }
+}
+
+function openGalleryUploadModal(idGaleri = '') {
+  const isEdit = Boolean(idGaleri);
+  const g = (state.data?.gallery || []).find(x => x.id_galeri === idGaleri) || {
+    judul: '', kategori: 'Pelatihan', tanggal_kegiatan: new Date().toISOString().slice(0, 10), deskripsi: '', foto_url: ''
+  };
+  state.galleryUploadDataUrl = '';
+
+  openModal(`
+    <form onsubmit="submitGalleryItem(event,'${idGaleri}')" class="p-6 space-y-4">
+      <div class="flex items-center justify-between">
+        <h3 class="font-display font-bold text-base">${isEdit ? 'Edit Dokumentasi Kegiatan' : 'Upload Foto Kegiatan Baru'}</h3>
+        <button type="button" onclick="closeModal()" class="text-slate-400 hover:text-slate-600 text-xl">&times;</button>
+      </div>
+
+      <div>
+        <label class="block text-xs font-semibold mb-1.5">Foto Kegiatan ${isEdit ? '(Opsional — kosongkan jika tetap)' : '*'}</label>
+        <div id="gal-dropzone"
+          onclick="document.getElementById('gal-file').click()"
+          ondragover="event.preventDefault();this.classList.add('dropzone-active')"
+          ondragleave="this.classList.remove('dropzone-active')"
+          ondrop="handleGalleryDrop(event)"
+          class="border-2 border-dashed border-slate-300 dark:border-slate-600 rounded-xl p-4 text-center cursor-pointer hover:border-brand-700 transition-colors bg-slate-50/70 dark:bg-slate-900/40">
+          <input id="gal-file" type="file" accept="image/*" class="hidden" onchange="handleGalleryFileSelect(this.files[0])" />
+          <div id="gal-preview-wrap" class="${g.foto_url ? '' : 'hidden'} mb-2">
+            <img id="gal-preview-img" src="${escapeHtml(g.foto_url)}" alt="Preview" class="max-h-48 mx-auto rounded-lg object-contain border border-slate-200 dark:border-slate-700" />
+          </div>
+          <div id="gal-drop-hint" class="text-xs text-slate-500 dark:text-slate-400 space-y-1">
+            <i data-lucide="upload-cloud" class="w-7 h-7 mx-auto text-brand-700 dark:text-blue-400"></i>
+            <div class="font-semibold text-slate-700 dark:text-slate-200">Klik atau seret foto ke sini</div>
+            <div class="text-[11px]">JPG / PNG / WebP • Otomatis dikompresi agar cepat &amp; ringan</div>
+          </div>
+          <div id="gal-file-meta" class="text-[11px] font-semibold text-emerald-600 mt-1.5"></div>
+        </div>
+      </div>
+
+      <div>
+        <label class="block text-xs font-semibold mb-1">Judul Kegiatan *</label>
+        <input id="gal-judul" type="text" required value="${escapeHtml(g.judul)}" class="input-ui text-xs" placeholder="Contoh: Praktik Desain Grafis Angkatan XIII" />
+      </div>
+
+      <div class="grid grid-cols-2 gap-3">
+        <div>
+          <label class="block text-xs font-semibold mb-1">Kategori</label>
+          <select id="gal-kategori" class="input-ui text-xs">
+            ${GALLERY_CATEGORIES.filter(c => c !== 'Semua').map(c => `<option value="${c}" ${g.kategori === c ? 'selected' : ''}>${c}</option>`).join('')}
+          </select>
+        </div>
+        <div>
+          <label class="block text-xs font-semibold mb-1">Tanggal Kegiatan</label>
+          <input id="gal-tanggal" type="date" value="${escapeHtml(String(g.tanggal_kegiatan || '').slice(0, 10))}" class="input-ui text-xs" />
+        </div>
+      </div>
+
+      <div>
+        <label class="block text-xs font-semibold mb-1">Deskripsi Singkat</label>
+        <textarea id="gal-desc" rows="2" class="input-ui text-xs" placeholder="Keterangan singkat dokumentasi kegiatan...">${escapeHtml(g.deskripsi)}</textarea>
+      </div>
+
+      <div class="flex justify-end gap-2 pt-2">
+        <button type="button" onclick="closeModal()" class="btn-outline text-xs">Batal</button>
+        <button type="submit" class="btn-primary text-xs"><i data-lucide="save" class="w-4 h-4"></i> ${isEdit ? 'Simpan Perubahan' : 'Unggah ke Galeri'}</button>
+      </div>
+    </form>
+  `, 'max-w-lg');
+}
+
+function handleGalleryDrop(e) {
+  e.preventDefault();
+  document.getElementById('gal-dropzone')?.classList.remove('dropzone-active');
+  const file = e.dataTransfer?.files?.[0];
+  if (file) handleGalleryFileSelect(file);
+}
+
+async function handleGalleryFileSelect(file) {
+  if (!file || !file.type.startsWith('image/')) {
+    return showToast('Pilih file gambar (JPG, PNG, atau WebP).', 'warning');
+  }
+  const origKb = Math.round(file.size / 1024);
+  const dataUrl = await compressImageFile(file, 1280, 0.78);
+  const compKb = Math.round((dataUrl.length * 0.75) / 1024);
+  state.galleryUploadDataUrl = dataUrl;
+
+  const img = document.getElementById('gal-preview-img');
+  const wrap = document.getElementById('gal-preview-wrap');
+  const meta = document.getElementById('gal-file-meta');
+  if (img && wrap) {
+    img.src = dataUrl;
+    wrap.classList.remove('hidden');
+  }
+  if (meta) meta.textContent = `Siap unggah: ${file.name} (${origKb} KB → ${compKb} KB)`;
+}
+
+async function submitGalleryItem(e, idGaleri) {
+  e.preventDefault();
+  if (!idGaleri && !state.galleryUploadDataUrl) {
+    return showToast('Silakan pilih foto kegiatan terlebih dahulu.', 'warning');
+  }
+  const payload = {
+    id_galeri: idGaleri,
+    judul: document.getElementById('gal-judul').value.trim(),
+    kategori: document.getElementById('gal-kategori').value,
+    tanggal_kegiatan: document.getElementById('gal-tanggal').value,
+    deskripsi: document.getElementById('gal-desc').value.trim(),
+    foto_base64: state.galleryUploadDataUrl || ''
+  };
+
+  setLoading(true, idGaleri ? 'Memperbarui dokumentasi...' : 'Mengunggah foto ke Google Drive...');
+  try {
+    const res = await apiPost('saveGalleryItem', payload);
+    if (res.success) {
+      if (!state.data.gallery) state.data.gallery = [];
+      if (res.data) {
+        const idx = state.data.gallery.findIndex(x => x.id_galeri === res.data.id_galeri);
+        if (idx >= 0) state.data.gallery[idx] = res.data;
+        else state.data.gallery.unshift(res.data);
+        saveLocalCache(STORAGE_KEYS.BOOT_CACHE, state.data);
+      }
+      state.galleryUploadDataUrl = '';
+      showToast(res.message);
+      closeModal();
+      refreshGalleryGrid();
+    } else {
+      showToast(res.message || 'Gagal mengunggah foto.', 'error');
+    }
+  } finally {
+    setLoading(false);
+  }
+}
+
+async function removeGalleryItem(idGaleri) {
+  if (!confirm('Hapus foto dokumentasi ini secara permanen?')) return;
+  const prev = (state.data?.gallery || []).slice();
+  // Optimistic UI update (0ms)
+  state.data.gallery = prev.filter(g => g.id_galeri !== idGaleri);
+  refreshGalleryGrid();
+
+  const res = await apiPost('deleteGalleryItem', { id_galeri: idGaleri });
+  if (res.success) {
+    saveLocalCache(STORAGE_KEYS.BOOT_CACHE, state.data);
+    showToast(res.message);
+  } else {
+    state.data.gallery = prev;
+    refreshGalleryGrid();
+    showToast(res.message || 'Gagal menghapus foto.', 'error');
+  }
+}
+
+function openGalleryLightbox(idx) {
+  const items = getFilteredGallery();
+  if (!items.length || idx < 0 || idx >= items.length) return;
+  state.galleryLightboxIdx = idx;
+  const g = items[idx];
+  const hasPrev = idx > 0;
+  const hasNext = idx < items.length - 1;
+
+  openModal(`
+    <div class="bg-slate-950 text-white rounded-xl overflow-hidden">
+      <div class="relative bg-black flex items-center justify-center min-h-[260px] max-h-[68vh]">
+        <img src="${escapeHtml(g.foto_url)}" alt="${escapeHtml(g.judul)}" class="max-h-[68vh] w-auto object-contain" />
+        <button onclick="closeModal()" class="absolute top-3 right-3 w-9 h-9 rounded-full bg-black/60 hover:bg-black/80 text-white flex items-center justify-center" title="Tutup">
+          <i data-lucide="x" class="w-5 h-5"></i>
+        </button>
+        ${hasPrev ? `<button onclick="openGalleryLightbox(${idx - 1})" class="absolute left-3 top-1/2 -translate-y-1/2 w-10 h-10 rounded-full bg-black/60 hover:bg-black/80 text-white flex items-center justify-center"><i data-lucide="chevron-left" class="w-5 h-5"></i></button>` : ''}
+        ${hasNext ? `<button onclick="openGalleryLightbox(${idx + 1})" class="absolute right-3 top-1/2 -translate-y-1/2 w-10 h-10 rounded-full bg-black/60 hover:bg-black/80 text-white flex items-center justify-center"><i data-lucide="chevron-right" class="w-5 h-5"></i></button>` : ''}
+      </div>
+      <div class="p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-slate-900">
+        <div class="space-y-1">
+          <div class="flex items-center gap-2">
+            <span class="badge badge-blue text-[10px]">${escapeHtml(g.kategori)}</span>
+            <span class="text-[11px] text-slate-400">${formatDateId(g.tanggal_kegiatan || g.created_at)}</span>
+            <span class="text-[11px] text-slate-500">• ${idx + 1} / ${items.length}</span>
+          </div>
+          <h3 class="font-display font-bold text-base">${escapeHtml(g.judul)}</h3>
+          ${g.deskripsi ? `<p class="text-xs text-slate-300">${escapeHtml(g.deskripsi)}</p>` : ''}
+        </div>
+        <a href="${escapeHtml(g.foto_url)}" target="_blank" rel="noopener" class="btn-outline border-slate-700 text-slate-200 hover:bg-slate-800 text-xs shrink-0">
+          <i data-lucide="external-link" class="w-3.5 h-3.5"></i> Buka Asli
+        </a>
+      </div>
+    </div>
+  `, 'max-w-4xl');
+}
+
 // =========================================================================
 // 10. INISIALISASI APLIKASI (BOOTSTRAP)
 // =========================================================================
 document.addEventListener('DOMContentLoaded', () => {
   document.documentElement.classList.toggle('dark', state.darkMode);
   document.getElementById('modal-root')?.addEventListener('click', e => {
-    if (e.target.id === 'modal-root') closeModal();
+    if (e.target.id === 'modal-root') { closeModal(); state.galleryLightboxIdx = -1; }
   });
+  document.addEventListener('keydown', e => {
+    const modalOpen = !document.getElementById('modal-root')?.classList.contains('hidden');
+    if (!modalOpen) return;
+    if (e.key === 'Escape') { closeModal(); state.galleryLightboxIdx = -1; }
+    if (state.galleryLightboxIdx >= 0) {
+      if (e.key === 'ArrowRight') openGalleryLightbox(state.galleryLightboxIdx + 1);
+      if (e.key === 'ArrowLeft') openGalleryLightbox(state.galleryLightboxIdx - 1);
+    }
+  });
+
 
   const params = new URLSearchParams(window.location.search);
   const verifyParam = params.get('verify');
@@ -2158,6 +2561,7 @@ document.addEventListener('DOMContentLoaded', () => {
   if (state.token && state.user) {
     navigate('dashboard');
   } else {
-    navigate(params.get('view') === 'catalog' ? 'catalog' : 'login');
+    const vParam = params.get('view');
+    navigate(vParam === 'catalog' || vParam === 'gallery' ? vParam : 'login');
   }
 });
